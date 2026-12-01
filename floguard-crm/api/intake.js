@@ -20,6 +20,7 @@ import { restGet, restInsert, restPatch } from '../server/lib/supabase-rest.js';
 import { digits10, prettyPhone } from '../server/lib/phone-intake.js';
 import { notifyNewLead } from '../server/lib/notify.js';
 import { mirrorLeadsToStorage } from '../server/lib/academy-db.js';
+import { resolveOrgId } from '../server/lib/academy-pg.js';
 
 export const config = { maxDuration: 20 };
 
@@ -71,13 +72,39 @@ export function normalizeIntake(body) {
   };
 }
 
+/** Match by phone digits (any stored format), then email. */
 async function findLead(n) {
-  const ors = [];
-  if (n.phone) ors.push(`phone.eq.${ENC(`"${n.phone}"`)}`);
-  if (n.email) ors.push(`email.ilike.${ENC(n.email)}`);
-  if (!ors.length) return null;
-  const rows = await restGet('leads', `select=id,name,notes,stage,data,phone,city&deleted_at=is.null&or=(${ors.join(',')})&order=created_at.asc&limit=1`);
-  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  const cols = 'select=id,name,notes,stage,data,phone,phones,email,address,city,zip';
+  const d = digits10(n.phone);
+  if (d.length === 10) {
+    const rows = await restGet('leads', `${cols}&deleted_at=is.null&phone=like.${ENC(`*${d.slice(-4)}`)}&order=created_at.asc&limit=500`);
+    const hit = (Array.isArray(rows) ? rows : []).find((r) =>
+      digits10(r.phone) === d || (Array.isArray(r.phones) && r.phones.some((p) => digits10(p) === d)));
+    if (hit) return hit;
+  }
+  if (n.email) {
+    const rows = await restGet('leads', `${cols}&deleted_at=is.null&email=ilike.${ENC(n.email)}&order=created_at.asc&limit=1`);
+    if (Array.isArray(rows) && rows[0]) return rows[0];
+  }
+  return null;
+}
+
+const PLACEHOLDER_NAME = /^(caller|missed call|text-only|unknown)\b|^\(\d{3}\) \d{3}-\d{4}$/i;
+
+/** Fill empty / placeholder fields on a matched lead; never overwrite real contact info. */
+export function mergeDetails(lead, n) {
+  const patch = {};
+  if (n.name && !/^(caller|missed call) \(/i.test(n.name) && (!lead.name || PLACEHOLDER_NAME.test(lead.name))) patch.name = n.name;
+  if (n.email && !lead.email) patch.email = n.email;
+  if (n.address && !lead.address) patch.address = n.address;
+  if (n.city && !lead.city) patch.city = n.city;
+  if (n.zip && !lead.zip) patch.zip = n.zip;
+  if (n.phone && !lead.phone) patch.phone = n.phone;
+  return patch;
+}
+
+async function orgIdOrNull() {
+  try { return await resolveOrgId(); } catch { return null; }
 }
 
 async function seen(externalId) {
@@ -100,12 +127,20 @@ export default async function handler(req, res) {
     let lead = await findLead(n);
     let created = false;
     if (lead) {
+      const details = [n.email, n.address, n.city].filter(Boolean).join(' · ');
+      const note = details && n.kind === 'form' ? `${n.note} (${details})` : n.note;
+      const filled = mergeDetails(lead, n);
       await restPatch('leads', `id=eq.${ENC(lead.id)}`, {
-        notes: [String(lead.notes || '').trim(), n.note].filter(Boolean).join('\n'),
+        ...filled,
+        notes: [String(lead.notes || '').trim(), note].filter(Boolean).join('\n'),
         last_activity_at: n.at,
       });
+      lead = { ...lead, ...filled };
+      n.note = note;
     } else {
+      const orgId = await orgIdOrNull();
       const rows = await restInsert('leads', [{
+        ...(orgId ? { org_id: orgId } : {}),
         name: n.name, phone: n.phone, phones: n.phone ? [n.phone] : [], email: n.email,
         address: n.address || null, city: n.city, zip: n.zip || null,
         lead_type: n.commercial ? 'commercial' : 'residential', industry: n.commercial ? 'Commercial' : 'Residential',

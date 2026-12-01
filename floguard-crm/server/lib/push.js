@@ -55,7 +55,9 @@ export function buildLeadPush(lead = {}) {
   const who = clip(lead.name || lead.phone || lead.email || 'Unknown caller', 48);
   const bits = [lead.phone && lead.phone !== lead.name ? lead.phone : '', lead.city].filter(Boolean).join(' · ');
   const msg = clip(lead.message, 140);
-  const url = lead.uuid ? `/crm/?lead=${ENC(lead.uuid)}` : '/crm/';
+  const d = String(lead.phone || '').replace(/\D/g, '').slice(-10);
+  // Callers without the persisted uuid (Twilio phone intake, web form) deep-link by phone.
+  const url = lead.uuid ? `/crm/?lead=${ENC(lead.uuid)}` : d.length === 10 ? `/crm/?phone=${d}` : '/crm/';
   return {
     title: `${lead.returning ? 'Lead reached out again' : 'New lead'} · ${who}`,
     body: [`${src}${bits ? ` · ${bits}` : ''}`, msg].filter(Boolean).join('\n'),

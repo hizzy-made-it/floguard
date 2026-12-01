@@ -46,3 +46,16 @@ test('list guessing', () => {
   assert.equal(guessList('standing water in the backyard'), 'YardDrainage');
   assert.equal(guessList('anything', 'Maintenance'), 'Maintenance');
 });
+
+test('push deep link falls back to phone when no uuid', () => {
+  assert.equal(buildLeadPush({ name: 'A', phone: '(386) 547-4467' }).url, '/crm/?phone=3865474467');
+});
+
+test('mergeDetails fills placeholders only', async () => {
+  const { mergeDetails } = await import('../../api/intake.js');
+  const n = { name: 'Julie Longfellow', email: 'j@x.co', address: '103 Old Carriage Rd', city: 'Ponce Inlet', zip: '', phone: '(386) 547-4467' };
+  assert.deepEqual(mergeDetails({ name: 'Missed call (386) 547-4467', email: '', address: null, city: '', phone: '(386) 547-4467' }, n),
+    { name: 'Julie Longfellow', email: 'j@x.co', address: '103 Old Carriage Rd', city: 'Ponce Inlet' });
+  assert.deepEqual(mergeDetails({ name: 'Julie L', email: 'old@x.co', address: 'A', city: 'B', zip: '1', phone: 'p' }, n), {});
+  assert.deepEqual(mergeDetails({ name: 'Caller (386) 547-4467' }, { name: 'Caller (386) 547-4467' }), {});
+});

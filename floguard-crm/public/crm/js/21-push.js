@@ -94,21 +94,33 @@ async function disable(){
 }
 
 /* ---- Open a lead from a notification ---- */
+function d10(p){ const d=String(p||'').replace(/\D/g,''); return d.length===11&&d[0]==='1'?d.slice(1):d; }
+function findLead(u, ph){
+ const FG=window.FG; if(!FG) return null;
+ if(u&&FG.leadByUuid){ const l=FG.leadByUuid(u); if(l) return l; }
+ const all=(typeof state!=='undefined'&&Array.isArray(state))?state:[];
+ if(ph) return all.find(function(x){ return d10(x.phone)===ph||(Array.isArray(x.phones)&&x.phones.some(function(p){ return d10(p)===ph; })); })||null;
+ return null;
+}
 function openFromUrl(url){
- let u=''; try{ u=new URL(url, location.origin).searchParams.get('lead')||''; }catch(e){}
- if(!u) return;
+ let u='', ph='';
+ try{ const q=new URL(url, location.origin).searchParams; u=q.get('lead')||''; ph=d10(q.get('phone')||''); }catch(e){}
+ if(!u&&!ph) return;
  let tries=0;
  (function attempt(){
-  const FG=window.FG; const l=FG&&FG.leadByUuid?FG.leadByUuid(u):null;
+  const l=findLead(u, ph);
   if(l&&typeof openProfile==='function'){
    const nb=document.querySelector('#nav button[data-p="leads"]'); if(nb) nb.click();
    openProfile(l.id);
    try{ history.replaceState(null,'',location.pathname); }catch(e){}
    return;
   }
-  if(++tries<60) setTimeout(attempt, 500);
+  // The lead is new, so local state is usually stale: pull from the server (every ~5 s).
+  const FG=window.FG;
+  if(tries%10===0&&FG&&FG.sync&&typeof FG.sync.refresh==='function'&&FG.isServer&&FG.isServer()){ try{ FG.sync.refresh(); }catch(e){} }
+  if(++tries<90) setTimeout(attempt, 500);
  })();
 }
-if(location.search.indexOf('lead=')>-1) openFromUrl(location.href);
+if(/[?&](lead|phone)=/.test(location.search)) openFromUrl(location.href);
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', paint); else paint();
 })();
