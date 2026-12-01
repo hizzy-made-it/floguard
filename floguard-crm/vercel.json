@@ -26,6 +26,32 @@
       ]
     },
     {
+      "source": "/crm/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/crm/"
+        }
+      ]
+    },
+    {
+      "source": "/crm/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
       "source": "/crm/fonts/(.*)",
       "headers": [
         {

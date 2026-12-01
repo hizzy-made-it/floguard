@@ -37,7 +37,27 @@ export function buildLeadEmail({ source, name, phone, email, city, message, serv
   return { subject, text, html };
 }
 
-export async function notifyNewLead(lead, { fetchImpl = globalThis.fetch, timeoutMs = 4000 } = {}) {
+/**
+ * Email + Web Push for a new lead. Returns the email status (unchanged contract); the push
+ * runs alongside and is capped at ~4 s so a webhook never hangs on it.
+ */
+export async function notifyNewLead(lead, opts = {}) {
+  let timer;
+  const push = opts.push === false
+    ? Promise.resolve('skipped')
+    : Promise.race([
+      import('./push.js').then((m) => m.pushNewLead(lead)).catch(() => 'error'),
+      new Promise((r) => { timer = setTimeout(() => r('timeout'), opts.timeoutMs || 4000); }),
+    ]);
+  try {
+    const [email] = await Promise.all([emailNewLead(lead, opts), push]);
+    return email;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function emailNewLead(lead, { fetchImpl = globalThis.fetch, timeoutMs = 4000 } = {}) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return 'disabled';
   const to = String(process.env.LEAD_NOTIFY_TO || DEFAULT_TO).split(',').map((s) => s.trim()).filter(Boolean);
