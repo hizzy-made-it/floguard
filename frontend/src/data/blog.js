@@ -342,7 +342,7 @@ export const POSTS = [
   {
     slug: "prepare-yard-florida-rainy-season",
     title: "How to Prepare Your Yard for Florida's Rainy Season",
-    seoTitle: "Prepare Your Yard for Florida Rainy Season",
+    seoTitle: "Prepare Your Yard for Florida Rainy Season | FloGuard",
     seoDescription:
       "Pre-season checklist: gutters, sump tests, catch basins, and drainage installs before May–October storms hit Central Florida yards.",
     excerpt:
