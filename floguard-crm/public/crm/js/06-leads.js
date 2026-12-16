@@ -160,6 +160,7 @@ function resolveWebsiteScore(l){
  return parseWfsFromNotes(l && l.notes);
 }
 function renderFitnessCard(l){
+ if(window.showPreliminary) window.showPreliminary(l);
  const el=document.getElementById('pfFitness');
  if(!el) return;
  const ws=resolveWebsiteScore(l);
@@ -420,7 +421,7 @@ function render(){
  if(isSel) tr.classList.add('is-sel');
  tr.innerHTML=`
  <td class="cell-sel"><input type="checkbox" class="row-sel" aria-label="Select ${esc(l.name||'lead')}"${isSel?' checked':''}></td>
- <td class="name row-open"><input value="${esc(l.name)}" data-f="name" aria-label="Owner or business name" placeholder="(owner / business)" title="${esc((l.address||'')+(l.city?(' · '+l.city):'')+(l.industry?(' · '+l.industry):''))}">${addrBit}${mgmtBit}${contactHint}${naChip?'<div class="lead-na">'+naChip+'</div>':''}${mntBadge?'<div class="lead-due">'+mntBadge+'</div>':''}</td>
+ <td class="name row-open"><input value="${esc(l.name)}" data-f="name" aria-label="Owner or business name" placeholder="(owner / business)" title="${esc((l.address||'')+(l.city?(' · '+l.city):'')+(l.industry?(' · '+l.industry):''))}">${addrBit}${l.preliminary?.status?'<div class="lead-sub">Estimate · '+esc(l.preliminary.status)+'</div>':''}${mgmtBit}${contactHint}${naChip?'<div class="lead-na">'+naChip+'</div>':''}${mntBadge?'<div class="lead-due">'+mntBadge+'</div>':''}</td>
  <td class="cell-causes" title="Causes: ${esc(leadLists(l).join(', '))} — check/uncheck to work each product separately">${renderCauseChecks(l,{full:false})}</td>
  <td class="cell-phone"><input value="${esc(l.phone)}" data-f="phone" aria-label="Phone" placeholder="Add phone">${phoneCellExtras(l)}</td>
  <td class="cell-email"><input value="${esc(l.email||'')}" data-f="email" aria-label="Email" placeholder="Add email" title="${esc(l.email||'')}"></td>

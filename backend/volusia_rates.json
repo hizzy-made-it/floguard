@@ -1,0 +1,216 @@
+{
+  "version": "Volusia 2026-12-01",
+  "sha256": "70d08f081297afbacdaa6a80e3068f5a464bc409fed498fb3d732f3293066fc6",
+  "rates": {
+    "MOB-LS": {
+      "label": "Mobilization + demobilization",
+      "unit": "LS",
+      "cents": 65000,
+      "cell": "H5",
+      "includes": "Equipment to site, staging, final cleanup"
+    },
+    "LOC-LS": {
+      "label": "Utility locate coordination",
+      "unit": "LS",
+      "cents": 15000,
+      "cell": "H6",
+      "includes": "Sunshine 811 ticket is free; covers crew time and hand-digging at marks"
+    },
+    "CAM-LS": {
+      "label": "Drain hose test + camera inspection",
+      "unit": "LS",
+      "cents": 45000,
+      "cell": "H7",
+      "includes": "Hose-test inlets and pop-ups, scope lines, mark defects"
+    },
+    "ELEV-LS": {
+      "label": "Elevation shots, residential lot",
+      "unit": "LS",
+      "cents": 45000,
+      "cell": "H8",
+      "includes": "Laser-level shots at slab, grade, inlets; not a signed survey"
+    },
+    "GRADE-LF": {
+      "label": "Grade pull-back at foundation, ~10 ft strip",
+      "unit": "LF",
+      "cents": 1600,
+      "cell": "H9",
+      "includes": "Cut soil/mulch below slab, slope 6 in. over 10 ft"
+    },
+    "SWALE-LF": {
+      "label": "Shallow swale grading, ~6 ft wide",
+      "unit": "LF",
+      "cents": 1200,
+      "cell": "H10",
+      "includes": "Shape to set elevations; sod priced separately"
+    },
+    "HAUL-CY": {
+      "label": "Haul off excess spoil, small load",
+      "unit": "CY",
+      "cents": 9500,
+      "cell": "H11",
+      "includes": "Load, haul, dump fee"
+    },
+    "PAVER-SF": {
+      "label": "Remove + reset existing pavers",
+      "unit": "SF",
+      "cents": 1200,
+      "cell": "H12",
+      "includes": "Lift, re-base to slope, relay, sand joints; reuse pavers"
+    },
+    "BASE-CY": {
+      "label": "Paver base + bedding sand, placed",
+      "unit": "CY",
+      "cents": 12000,
+      "cell": "H13",
+      "includes": "Compacted base and screeded sand"
+    },
+    "JOINT-LS": {
+      "label": "Repair existing drain joints (allowance)",
+      "unit": "LS",
+      "cents": 45000,
+      "cell": "H14",
+      "includes": "Reseal or re-pitch per diagnostics"
+    },
+    "SOLID4-LF": {
+      "label": "4 in. solid pipe, buried",
+      "unit": "LF",
+      "cents": 2400,
+      "cell": "H15",
+      "includes": "Trench, pipe, fittings, backfill"
+    },
+    "POPUP-EA": {
+      "label": "Pop-up emitter, installed",
+      "unit": "EA",
+      "cents": 8500,
+      "cell": "H16",
+      "includes": "Emitter, fitting, stone apron"
+    },
+    "TRENCH-LF": {
+      "label": "Curtain drain trench, 24–30 in. deep",
+      "unit": "LF",
+      "cents": 1800,
+      "cell": "H17",
+      "includes": "Excavation only; fabric, stone, pipe priced separately"
+    },
+    "FABRIC-SY": {
+      "label": "Non-woven filter fabric, installed",
+      "unit": "SY",
+      "cents": 400,
+      "cell": "H18",
+      "includes": "Full trench wrap"
+    },
+    "STONE57-CY": {
+      "label": "#57 washed stone, placed",
+      "unit": "CY",
+      "cents": 9000,
+      "cell": "H19",
+      "includes": "Delivered and placed in trench"
+    },
+    "PERF4-LF": {
+      "label": "4 in. perforated pipe, SDR 35 / sch 40",
+      "unit": "LF",
+      "cents": 600,
+      "cell": "H20",
+      "includes": "Pipe and fittings, set holes down"
+    },
+    "CO-EA": {
+      "label": "Cleanout",
+      "unit": "EA",
+      "cents": 16500,
+      "cell": "H21",
+      "includes": "Riser, cap, flush to grade"
+    },
+    "FRENCH-LF": {
+      "label": "Complete exterior French drain (quick quote)",
+      "unit": "LF",
+      "cents": 3800,
+      "cell": "H22",
+      "includes": "Use for quick quotes. Market band is shallow yard drains; FloGuard rate covers 24–30 in. depth near the house"
+    },
+    "SUMPB-EA": {
+      "label": "Sump basin with lid, outdoor",
+      "unit": "EA",
+      "cents": 45000,
+      "cell": "H23",
+      "includes": "Dig, set, stone bed, lid"
+    },
+    "PUMP-EA": {
+      "label": "Submersible pump, ~1/2 HP with float",
+      "unit": "EA",
+      "cents": 65000,
+      "cell": "H24",
+      "includes": "Pump, float, connection"
+    },
+    "CV-EA": {
+      "label": "Check valve",
+      "unit": "EA",
+      "cents": 8500,
+      "cell": "H25",
+      "includes": ""
+    },
+    "SUMPSYS-EA": {
+      "label": "Sump system: basin + pump + check valve",
+      "unit": "EA",
+      "cents": 118500,
+      "cell": "H26",
+      "includes": "Check row; rate adds the three rows above"
+    },
+    "DISCH2-LF": {
+      "label": "2 in. sch 40 PVC discharge line, buried",
+      "unit": "LF",
+      "cents": 1800,
+      "cell": "H27",
+      "includes": "Trench, pipe, backfill"
+    },
+    "ALARM-EA": {
+      "label": "High-water alarm",
+      "unit": "EA",
+      "cents": 17500,
+      "cell": "H28",
+      "includes": ""
+    },
+    "BATT-EA": {
+      "label": "Battery backup pump system, installed",
+      "unit": "EA",
+      "cents": 100000,
+      "cell": "H29",
+      "includes": "Backup pump, AGM battery, charger"
+    },
+    "GFCI-LS": {
+      "label": "Dedicated 20 A outdoor GFCI circuit in conduit",
+      "unit": "LS",
+      "cents": 85000,
+      "cell": "H30",
+      "includes": "Licensed electrician (sub) plus FloGuard coordination"
+    },
+    "SOD-SF": {
+      "label": "St. Augustine sod, installed",
+      "unit": "SF",
+      "cents": 200,
+      "cell": "H31",
+      "includes": "Prep, sod, roll, first water"
+    },
+    "BED-LS": {
+      "label": "Bed restoration (allowance)",
+      "unit": "LS",
+      "cents": 45000,
+      "cell": "H32",
+      "includes": "Replace mulch, reset plants"
+    },
+    "OUTFALL-LS": {
+      "label": "Seawall outfall: core cap, pipe, flap gate (allowance)",
+      "unit": "LS",
+      "cents": 180000,
+      "cell": "H33",
+      "includes": "Needs municipal approval. Get a marine/coring sub quote before committing"
+    },
+    "PERMIT-LS": {
+      "label": "Permit fees (at cost, allowance)",
+      "unit": "LS",
+      "cents": 25000,
+      "cell": "H34",
+      "includes": "Pass-through at cost"
+    }
+  }
+}

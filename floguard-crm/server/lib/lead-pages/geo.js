@@ -140,7 +140,7 @@ export async function findParcel(pt, address, opts = {}) {
   let pick = sameNo.find((f) => word && String(f.attributes?.ADDRFULL || '').toUpperCase().includes(word)) || sameNo[0];
   if (!pick) return null; // a neighbour's lot would be worse than no lot
   const ring = pick.geometry.rings.reduce((best, r) => (ringArea(r) > ringArea(best) ? r : best));
-  return { ring, lot_sqft: Number(pick.attributes?.LANDSQFT) || null };
+  return { ring, streetMatch: !!(word && String(pick.attributes?.ADDRFULL || '').toUpperCase().includes(word)), lot_sqft: Number(pick.attributes?.LANDSQFT) || null };
 }
 
 /** Street-side midpoint of the lot: the edge closest to the geocoded (street centerline) point. */

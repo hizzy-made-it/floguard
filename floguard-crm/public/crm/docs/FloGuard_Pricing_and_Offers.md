@@ -1,6 +1,8 @@
 # FloGuard Pricing & Offers — SSOT
 
-**This file is the single source of truth for what reps may quote. If a number is not here, it does not get quoted.**
+For automated preliminary estimates, use FloGuard Pricing Sheet – Volusia Drainage Rates.xlsx dated December 1, 2026. The versioned import in backend/volusia_rates.json contains the 30 sell rates in Rates column H. The worksheet takes precedence over all bands below for preliminary estimates. Preserve the rate version and quantities with each PDF. Do not charge components again when an assembly includes them.
+
+The guidance below covers phone conversations and firm quotes after a visit.
 
 ## Company
 

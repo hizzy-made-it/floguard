@@ -46,7 +46,7 @@ export function assessment(input) {
 }
 
 const cols = 'id,phone,phones,email,name,address,city';
-async function organization(){
+export async function organization(){
   try { return await resolveOrgId(); }
   catch(e) {
     // The original single-tenant schema has no organizations table.
@@ -82,7 +82,7 @@ async function match(db, n, filter) {
   return row;
 }
 
-export async function saveForm(input, sourceId='', db=live){
+export async function saveForm(input, sourceId='', db=live, inquiry=false){
   const org = await db.organization();
   const filter = '&deleted_at=is.null'+(org?'&org_id=eq.'+org:'');
   const n = {name:text(input.name,150), email:norm(input.email), phone:text(input.phone,50),
@@ -101,12 +101,12 @@ export async function saveForm(input, sourceId='', db=live){
       return {id:row.id, duplicate:true, created:false, score:score.total};
     const latest = !prior.form_at || (at>=prior.form_at && (Date.parse(at)-Date.parse(prior.form_at)>600000 || input.issues?.length || input.frequency || input.timeline || !prior.form_detailed));
     const data = {...prior, form_receipts:[...receipts,{event,fingerprint,at}].slice(-100)};
-    if(latest) Object.assign(data,{job_scope:scope,website_score:score,form_at:at,form_contact:n,form_detailed:!!(input.issues?.length || input.frequency || input.timeline)});
-    const note = ['Website form '+at.slice(0,10), n.name,n.address,n.city,n.phone,n.email,
+    if(!inquiry && latest) Object.assign(data,{job_scope:scope,website_score:score,form_at:at,form_contact:n,form_detailed:!!(input.issues?.length || input.frequency || input.timeline)});
+    const note = inquiry ? 'Inbound '+text(input.channel,20)+' '+at.slice(0,10)+' | '+text(input.message,500) : ['Website form '+at.slice(0,10), n.name,n.address,n.city,n.phone,n.email,
       'Job scope: '+scope,'Form score '+score.total+'/100 ('+score.band+')',input.page_url].filter(Boolean).join(' | ');
     if(row){
       const patch = {data,notes:[row.notes,note].filter(Boolean).join('\n')};
-      for(const [k,v] of Object.entries(n)) if(v && (!text(row[k]) || (k==='name' && /^(unknown|caller |missed call )/i.test(row.name)))) patch[k]=v;
+      for(const [k,v] of Object.entries(n)) if(v && (!text(row[k]) || (k==='name' && !inquiry && (/^(unknown|caller |missed call )/i.test(row.name)||row.name===row.email)))) patch[k]=v;
       const where = 'id=eq.'+row.id+filter+(row.updated_at?'&updated_at=eq.'+encodeURIComponent(row.updated_at):'');
       if(!(await db.patch('leads',where,patch))?.length) continue;
       return {id:row.id,created:false,duplicate:false,score:score.total};
@@ -116,7 +116,7 @@ export async function saveForm(input, sourceId='', db=live){
     const commercial = list==='PropertyMgmt' || /commercial/i.test(input.property_type||'');
     try {
       await db.insert('leads',[{id,...(org?{org_id:org}:{}),...n,name:n.name||n.email||n.phone,
-        phones:phoneKey(n.phone)?[{number:n.phone,source:'website'}]:[], source:'website',
+        phones:phoneKey(n.phone)?[{number:n.phone,source:'website'}]:[], source:inquiry?'inquiry':'website',
         lead_type:commercial?'commercial':'residential',industry:commercial?'Commercial':'Residential',
         list,lists:[list],notes:note,status:'New',stage:'new',pipeline_status:'new',created_at:at,
         data:{...data,list_status:{[list]:'New'}}}]);

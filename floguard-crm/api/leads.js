@@ -1,3 +1,4 @@
+import { handlePreliminary, relay } from '../server/lib/preliminary.js';
 /**
  * Public marketing lead capture.
  * POST JSON: { name, email, phone?, company?, message?, services?, budget?, page?, source? }
@@ -100,6 +101,7 @@ export default async function handler(req, res) {
   const pre = parseBody(req);
   const preAction = pre && typeof pre.action === 'string' ? pre.action.toLowerCase() : '';
   if (PROPOSAL_ACTIONS.has(preAction)) return handleProposal(req, res, pre, preAction);
+  if (preAction === 'preliminary') return handlePreliminary(req,res,pre);
   if (preAction === 'lead_forward') return handleLeadForward(req, res, pre);
 
   const ip = clientIp(req);
@@ -136,6 +138,7 @@ export default async function handler(req, res) {
       page: body.page,
       source: body.source || 'website',
     });
+    await relay({op:'enqueue',lead_id:lead.crm.id,answers:lead});
     if (!lead.crm.duplicate) await notifyNewLead({ source: 'website', name: body.name, phone: body.phone, email: body.email, message: body.message, services: body.services });
     return json(res, 200, { success: true, id: lead.id });
   } catch (e) {

@@ -24,6 +24,7 @@ import bcrypt
 import jwt
 
 import lead_pages
+import field_routes
 
 # MongoDB connection
 mongo_url = os.environ.get('MONGO_URL', '').strip()
@@ -512,6 +513,7 @@ async def create_lead(payload: LeadCreate, request: Request):
     )
     doc = lead.model_dump()
     # Persist retry intent with the submission itself, including across service restarts.
+    doc["prelim_pending"] = True
     doc["crm_due"] = datetime.now(timezone.utc) + timedelta(seconds=90)
     await db.leads.insert_one(doc)
     # Fire-and-forget: build the lead page on the CRM (and its auto-reply, when switched on there),
@@ -673,6 +675,9 @@ async def update_lead_status(lead_id: str, body: dict, admin: dict = Depends(get
     return {"status": "updated"}
 
 
+field_engine = field_routes.Flow(db, get_file_from_gridfs, SENDER_EMAIL, os.getenv('FLOGUARD_REPLY_TO','heath@hdconnex.com'))
+api_router.include_router(field_routes.routes(field_engine))
+field_tasks = []
 app.include_router(api_router)
 
 # Production site origins are always allowed so a mis-set CORS_ORIGINS env cannot
@@ -708,6 +713,7 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     global crm_worker
+    field_tasks.extend([asyncio.create_task(field_routes.run(field_engine)), asyncio.create_task(field_routes.monitor(field_engine))])
     crm_worker = asyncio.create_task(deliver_pending_forms())
     logger.info("CORS allow_origins=%s", _cors_origins)
     try:
@@ -750,4 +756,7 @@ async def shutdown_db_client():
     if crm_worker:
         crm_worker.cancel()
         await asyncio.gather(crm_worker, return_exceptions=True)
+    for task in field_tasks:
+        task.cancel()
+    await asyncio.gather(*field_tasks, return_exceptions=True)
     client.close()

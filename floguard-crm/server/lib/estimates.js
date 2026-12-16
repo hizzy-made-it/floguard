@@ -651,8 +651,8 @@ async function sendEstimate(body, { actor }) {
   if (!saved) throw new LeadsError(409, 'conflict', 'The estimate changed while sending. Reload and try again.');
   const estimate = estimateOut(saved);
   const lead = await pgResolveLeadRow(saved.lead_id, { includeDeleted: true });
-  await logActivity(saved.lead_id, actor, `Estimate ${saved.number} ${first ? 'sent (link created)' : 're-sent'}: $${estimate.total}`, { event: first ? 'estimate_sent' : 'estimate_resent', estimate_id: saved.id, number: saved.number, total: estimate.total });
-  const moved = await advanceStage(saved.lead_id, 'estimate_sent', actor, { estimate_id: saved.id });
+  await logActivity(saved.lead_id, actor, `Estimate ${saved.number} ${first ? 'link created' : 'link prepared'}: $${estimate.total}`, { event: 'proposal_link_prepared', estimate_id: saved.id, number: saved.number, total: estimate.total });
+  const moved = null; // Preparing a share link is not provider delivery.
   const message = buildMessage({ lead, estimate, url: estimate.public_url });
   const warnings = [];
   if (estimate.terms_placeholder) warnings.push('terms_placeholder');

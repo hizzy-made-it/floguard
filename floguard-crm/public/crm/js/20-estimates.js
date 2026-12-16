@@ -258,7 +258,7 @@
   }
   function timelineHtml(e) {
     var ev = [{ k: 'created', t: 'Draft created', at: e.created_at }];
-    if (e.sent_at) ev.push({ k: 'sent', t: 'Sent to customer (link created)', at: e.sent_at });
+    if (e.sent_at) ev.push({ k: 'sent', t: 'Proposal link created', at: e.sent_at });
     if (e.viewed_at) ev.push({ k: 'viewed', t: 'Customer opened the link' + (e.view_count > 1 ? ' (' + e.view_count + ' views)' : ''), at: e.viewed_at });
     if (e.accepted_at) ev.push({ k: 'accepted', t: 'Accepted by ' + (e.accepted_name || 'customer'), at: e.accepted_at });
     if (e.declined_at) ev.push({ k: 'declined', t: 'Declined' + (e.decline_reason ? ': ' + e.decline_reason : ''), at: e.declined_at });
@@ -311,13 +311,13 @@
     var e = S.est;
     var f = '<button type="button" class="btn" data-est="back">' + (S.estimates.length || e ? 'All estimates' : 'Close') + '</button><span class="spacer"></span>';
     if (S.confirmSend) {
-      f = '<span class="est-hint" style="color:var(--warn)">The terms are still placeholder text. Send anyway?</span><span class="spacer"></span><button type="button" class="btn" data-est="cancelSend">Cancel</button><button type="button" class="btn p" data-est="sendNow">Send anyway</button>';
+      f = '<span class="est-hint" style="color:var(--warn)">The terms are still placeholder text. Create link anyway?</span><span class="spacer"></span><button type="button" class="btn" data-est="cancelSend">Cancel</button><button type="button" class="btn p" data-est="sendNow">Create link anyway</button>';
     } else if (S.voiding) {
       f = '<div class="est-field" style="flex:1;min-width:220px"><label for="estVoidR" class="sr-only">Reason</label><input type="text" id="estVoidR" placeholder="Reason for voiding (required)" maxlength="300"></div><button type="button" class="btn" data-est="cancelVoid">Cancel</button><button type="button" class="btn d" data-est="voidNow">Void estimate</button>';
     } else if (!ro) {
       f += '<button type="button" class="btn" data-est="preview"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Preview</button>' +
         '<button type="button" class="btn" data-est="save"' + (S.busy ? ' disabled' : '') + '>Save draft</button>' +
-        '<button type="button" class="btn p" data-est="send"' + (S.busy ? ' disabled' : '') + '><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Send…</button>';
+        '<button type="button" class="btn p" data-est="send"' + (S.busy ? ' disabled' : '') + '><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Create link…</button>';
       if (e) f = f.replace('<span class="spacer"></span>', '<button type="button" class="btn d" data-est="void">Void</button><span class="spacer"></span>');
     } else if (e) {
       f += '<button type="button" class="btn" data-est="preview">Preview</button>';
