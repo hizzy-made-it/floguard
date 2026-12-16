@@ -120,6 +120,12 @@ export default async function handler(req, res) {
 
   try {
     const lead = await persistWebLead({
+      address: body.address, city: body.city || body.location, zip: body.zip, quiz: body.quiz,
+      issues: body.issues ?? body.quiz?.issues, damages: body.damages ?? body.quiz?.damages,
+      water_location: body.water_location ?? body.quiz?.water_location, frequency: body.frequency ?? body.quiz?.frequency,
+      water_duration: body.water_duration ?? body.quiz?.water_duration, timeline: body.timeline ?? body.quiz?.timeline,
+      property_type: body.property_type || body.propertyType || body.quiz?.property_type,
+      affected_size: body.affected_size ?? body.quiz?.affected_size, existing_drainage: body.existing_drainage ?? body.quiz?.existing_drainage,
       name: body.name,
       email: body.email,
       phone: body.phone,
@@ -130,7 +136,7 @@ export default async function handler(req, res) {
       page: body.page,
       source: body.source || 'website',
     });
-    await notifyNewLead({ source: 'website', name: body.name, phone: body.phone, email: body.email, message: body.message, services: body.services });
+    if (!lead.crm.duplicate) await notifyNewLead({ source: 'website', name: body.name, phone: body.phone, email: body.email, message: body.message, services: body.services });
     return json(res, 200, { success: true, id: lead.id });
   } catch (e) {
     const msg = e?.message || 'Failed to save lead';
@@ -140,6 +146,6 @@ export default async function handler(req, res) {
         error: 'Lead store not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.',
       });
     }
-    return json(res, 500, { error: msg.slice(0, 200) });
+    return json(res, 503, { error: 'Unable to save submission. Please retry.' });
   }
 }

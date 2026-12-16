@@ -14,6 +14,7 @@
  * appended. Either way the lead gets a lead_activity row and Heath gets a push + email alert.
  * Response: { ok, created, duplicate, lead_id }
  */
+import { saveForm } from '../server/lib/form-sync.js';
 import { timingSafeEqual } from 'crypto';
 import { json, parseBody } from '../server/lib/http.js';
 import { restGet, restInsert, restPatch } from '../server/lib/supabase-rest.js';
@@ -124,6 +125,17 @@ export default async function handler(req, res) {
   try {
     if (await seen(n.external_id)) return json(res, 200, { ok: true, duplicate: true });
 
+    if (n.kind === 'form') {
+      const saved = await saveForm({ ...body, name:n.name, email:n.email, phone:n.phone, submitted_at:n.at }, n.external_id);
+      if (!saved.duplicate) {
+        await restInsert('lead_activity', [{ lead_id:saved.id, at:n.at, actor:'intake:website',
+          type:'system', direction:'inbound', outcome:'form', body:n.note,
+          meta:{external_id:n.external_id || null, source:n.source, kind:n.kind} }]);
+        await notifyNewLead({uuid:saved.id, source:n.source, kind:n.kind, returning:!saved.created,
+          name:n.name, phone:n.phone, email:n.email, city:n.city, message:n.message});
+      }
+      return json(res,200,{ok:true,created:saved.created,duplicate:saved.duplicate,lead_id:saved.id});
+    }
     let lead = await findLead(n);
     let created = false;
     if (lead) {

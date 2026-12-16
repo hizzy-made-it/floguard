@@ -34,6 +34,8 @@ def wants_page(lead: dict) -> bool:
 
 def build_payload(lead: dict, *, send: bool, preview: bool = False, persist: bool = True) -> dict:
     body = {k: lead.get(k) for k in FIELDS if lead.get(k) not in (None, "", [])}
+    if lead.get("created_at"):
+        body["submitted_at"] = lead["created_at"]
     return {
         "action": "lead_forward",
         "source_id": f"mongo:{lead.get('id')}",
@@ -64,3 +66,25 @@ def forward_lead(lead: dict, *, send: bool, preview: bool = False, persist: bool
     except Exception as e:  # network, timeout, bad JSON
         logger.error("LEAD_FORWARD_FAILED lead_id=%s error=%s", lead.get("id"), str(e)[:200])
         return None
+
+
+def crm_request(doc=None, post=requests.post):
+    """Signed CRM-only retry. Never generate a page or resend an email."""
+    if not forwarding_enabled():
+        return None
+    body = {"action": "lead_forward", "crm_probe": True}
+    if doc is not None:
+        body = build_payload(doc, send=False)
+        body["crm_only"] = True
+        body["lead"]["submitted_at"] = doc["created_at"]
+        body["page_url"] = doc.get("page_url") or ""
+    try:
+        response = post(os.environ.get("CRM_LEAD_FORWARD_URL", "").strip() or DEFAULT_URL,
+                        json=body, headers={"X-Lead-Forward-Secret": os.environ["LEAD_FORWARD_SECRET"].strip()},
+                        timeout=20, allow_redirects=False)
+        if response.status_code == 200:
+            return response.json()
+        logger.warning("CRM_DELIVERY_HTTP status=%s", response.status_code)
+    except Exception as exc:
+        logger.warning("CRM_DELIVERY_ERROR type=%s", type(exc).__name__)
+    return None

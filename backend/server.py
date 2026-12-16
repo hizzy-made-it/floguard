@@ -441,6 +441,7 @@ async def health():
         return {
             "status": "ok",
             "mongo": "up",
+            "crm_form_ready": crm_ready,
             # Booleans only: confirms lead email is wired without exposing config values.
             "lead_email": {"api_key_set": bool(RESEND_API_KEY), "recipients": len(LEAD_NOTIFICATION_EMAILS)},
             "ts": datetime.now(timezone.utc).isoformat(),
@@ -510,11 +511,58 @@ async def create_lead(payload: LeadCreate, request: Request):
         message=payload.message or "", source=payload.source or "contact",
     )
     doc = lead.model_dump()
+    # Persist retry intent with the submission itself, including across service restarts.
+    doc["crm_due"] = datetime.now(timezone.utc) + timedelta(seconds=90)
     await db.leads.insert_one(doc)
     # Fire-and-forget: build the lead page on the CRM (and its auto-reply, when switched on there),
     # then email Heath with the page link. Failures are logged as LEAD_FORWARD_FAILED / LEAD_EMAIL_FAILED.
     asyncio.create_task(after_lead_saved(lead))
     return lead
+
+
+crm_worker = None
+crm_ready = False
+
+
+async def acknowledge_crm(doc, result):
+    receipt = (result or {}).get("crm") or {}
+    if not receipt.get("id") or receipt.get("score") is None:
+        return False
+    await db.leads.update_one({"id": doc["id"]}, {
+        "$set": {"crm_lead_id": receipt["id"], "crm_score": receipt["score"],
+                 "crm_synced_at": datetime.now(timezone.utc)},
+        "$unset": {"crm_due": "", "crm_retry": ""},
+    })
+    return True
+
+
+async def deliver_pending_forms():
+    global crm_ready
+    next_probe = 0
+    while True:
+        try:
+            if time.monotonic() >= next_probe:
+                probe = await asyncio.to_thread(lead_pages.crm_request)
+                crm_ready = bool((probe or {}).get("crm_ready"))
+                logger.info("CRM_FORM_DELIVERY ready=%s", crm_ready)
+                next_probe = time.monotonic() + (900 if crm_ready else 60)
+            now = datetime.now(timezone.utc)
+            # One worker owns each submission for longer than the delivery timeout.
+            doc = await db.leads.find_one_and_update(
+                {"crm_due": {"$lte": now}, "crm_synced_at": {"$exists": False}},
+                {"$set": {"crm_due": now + timedelta(seconds=120)}, "$inc": {"crm_retry": 1}},
+                sort=[("crm_due", 1)])
+            if doc:
+                result = await asyncio.to_thread(lead_pages.crm_request, doc)
+                if not await acknowledge_crm(doc, result):
+                    delay = min(3600, 30 * 2 ** min(7, doc.get("crm_retry", 0)))
+                    await db.leads.update_one({"id": doc["id"], "crm_synced_at": {"$exists": False}},
+                                              {"$set": {"crm_due": now + timedelta(seconds=delay)}})
+                    logger.error("CRM_RETRY_PENDING lead_id=%s delay=%s", doc["id"], delay)
+                continue
+        except Exception as exc:
+            logger.error("CRM_WORKER_FAILED type=%s", type(exc).__name__)
+        await asyncio.sleep(10)
 
 
 async def after_lead_saved(lead: Lead) -> None:
@@ -531,6 +579,12 @@ async def after_lead_saved(lead: Lead) -> None:
                 }})
             except Exception as e:
                 logger.error("LEAD_PAGE_SAVE_FAILED lead_id=%s error=%s", lead.id, str(e))
+    try:
+        if not await acknowledge_crm(doc, page):
+            await db.leads.update_one({"id": lead.id, "crm_synced_at": {"$exists": False}},
+                                      {"$set": {"crm_due": datetime.now(timezone.utc)}})
+    except Exception:
+        logger.error("CRM_RECEIPT_PENDING lead_id=%s", lead.id)
     await send_lead_email(lead, page)
 
 
@@ -653,6 +707,8 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def startup():
+    global crm_worker
+    crm_worker = asyncio.create_task(deliver_pending_forms())
     logger.info("CORS allow_origins=%s", _cors_origins)
     try:
         await db.users.create_index("email", unique=True)
@@ -661,6 +717,7 @@ async def startup():
         await db.leads.create_index("created_at")
         await db.leads.create_index("source")
         await db.leads.create_index("status")
+        await db.leads.create_index("crm_due", sparse=True)
     except Exception as e:
         logger.warning("index creation: %s", e)
     logger.info("GridFS file storage initialized (using MongoDB)")
@@ -690,4 +747,7 @@ async def startup():
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
+    if crm_worker:
+        crm_worker.cancel()
+        await asyncio.gather(crm_worker, return_exceptions=True)
     client.close()

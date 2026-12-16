@@ -10,6 +10,7 @@
  */
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { json, rateLimit, clientIp } from '../http.js';
+import { checkFormStore } from '../form-sync.js';
 import { persistWebLead } from '../web-leads.js';
 import {
   isPageToken, pageHandle, getLeadPage, getLeadImage, upsertLeadPage, sendAutoReply,
@@ -134,30 +135,33 @@ function secretOk(req) {
  */
 export async function handleLeadForward(req, res, body) {
   if (!secretOk(req)) return json(res, 401, { error: 'unauthorized' });
+  if (body.crm_probe === true) {
+    try { return json(res, 200, { crm_ready: await checkFormStore() }); }
+    catch (err) { return json(res, 503, { crm_ready: false, code: err.body?.code || 'unavailable' }); }
+  }
   const lead = body.lead && typeof body.lead === 'object' ? body.lead : null;
   const sourceId = String(body.source_id || '').slice(0, 120);
   if (!lead || !String(lead.name || '').trim()) return json(res, 400, { error: 'lead_required' });
   try {
+    // A retry can repair CRM delivery without creating pages or contacting the homeowner.
+    const sync = async (url) => (await persistWebLead({
+      ...lead, source_id: sourceId, page_url: url, city: lead.location || lead.city,
+      quiz: { issues:lead.issues, water_location:lead.water_location, water_duration:lead.water_duration,
+        frequency:lead.frequency, affected_size:lead.affected_size, timeline:lead.timeline,
+        property_type:lead.property_type || lead.propertyType, location:lead.location,
+        damages:lead.damages, existing_drainage:lead.existing_drainage }
+    })).crm;
+    if (body.crm_only === true) return json(res, 200, { ok:true, crm:await sync(body.page_url) });
     const page = await upsertLeadPage(lead, { sourceId, refresh: body.refresh === true });
-    if (!page.reused && body.persist !== false) {
-      try {
-        await persistWebLead({
-          name: lead.name, email: lead.email, phone: lead.phone, message: lead.message, address: lead.address,
-          city: lead.location || lead.city, source: lead.source || 'website', page_url: page.url,
-          quiz: {
-            issues: lead.issues, water_location: lead.water_location, water_duration: lead.water_duration,
-            frequency: lead.frequency, affected_size: lead.affected_size, timeline: lead.timeline,
-            property_type: lead.property_type || lead.propertyType, location: lead.location,
-          },
-        });
-      } catch (e) {
-        console.error('[lead-forward] crm save failed:', String(e?.message || e).slice(0, 160));
-      }
+    let crm = null;
+    if (body.persist !== false) {
+      try { crm = await sync(page.url); }
+      catch { console.error('[lead-forward] CRM save needs retry'); }
     }
     let sent = 'not_requested';
     if (body.send === true) sent = await sendAutoReply(page.token, page.rec, lead.email);
     const out = {
-      ok: true, url: page.url, version: page.rec.version, reasons: page.rec.reasons, reused: page.reused, sent,
+      ok: true, crm, url: page.url, version: page.rec.version, reasons: page.rec.reasons, reused: page.reused, sent,
       already_sent_at: page.rec.email?.sent_at || null, sending_enabled: autoReplyConfig().enabled,
     };
     if (body.preview === true) {

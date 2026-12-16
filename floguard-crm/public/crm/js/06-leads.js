@@ -170,9 +170,12 @@ function renderFitnessCard(l){
  return;
  }
  const gaps=(ws.gaps||[]).slice(0,5);
+ const form=l.form_contact||{};
+ const details=[form.name,form.address,form.city,form.zip,form.phone,form.email].filter(Boolean).join(' · ');
+ const scope=l.job_scope?'<div style="margin-top:10px;overflow-wrap:anywhere"><b>Job scope from contact form</b><p>'+esc(l.job_scope)+'</p><small>'+esc(details)+'</small></div>':'';
  const bandLabel={rebuild:'Rebuild recommended',modernize:'Modernize',hold:'Hold / light touch',disqualify:'Do not pitch rebuild'}[ws.band]||ws.band;
  el.innerHTML=
- '<div class="wfs-head">'+
+ scope+'<div class="wfs-head">'+
  '<div class="wfs-score g-'+esc(ws.grade)+'">'+esc(String(ws.total))+'<span style="font-size:12px;font-weight:700;color:var(--muted)">/100</span></div>'+
  '<div><b>Grade '+esc(ws.grade)+'</b> · '+esc(bandLabel)+
  '<div class="hint" style="margin-top:2px">Drainage Need Score — sales urgency, not an engineering assessment</div></div>'+
@@ -231,7 +234,7 @@ function normalizeLead(l){
  if(!l.list || !LISTS.includes(l.list) || !l.lists.includes(l.list)) l.list=l.lists[0];
  // Always re-hydrate website_score from WFS notes (enrichment path writes compact notes)
  const parsed=parseWfsFromNotes(l.notes);
- if(parsed) l.website_score=parsed;
+ if(parsed && l.website_score?.source!=='form-v1') l.website_score=parsed;
  // Soft-fill email/phone from notes when dedicated fields empty (legacy enrich dumps)
  if(!(l.email||'').trim() && l.notes){
  const em=String(l.notes).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);

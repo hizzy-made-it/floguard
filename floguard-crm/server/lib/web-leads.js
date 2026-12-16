@@ -1,7 +1,7 @@
 /**
- * Public web leads store (<bucket>/web-leads.json) + optional merge into sales leads.json
+ * Public web leads store (<bucket>/web-leads.json) + required sales CRM sync
  */
-import { loadLeadsStore, saveLeadsStore } from './academy-db.js';
+import { saveForm } from './form-sync.js';
 import { createHmac, randomBytes } from 'crypto';
 
 const BUCKET = process.env.ACADEMY_STORAGE_BUCKET || 'floguard-academy';
@@ -68,7 +68,7 @@ export function newLeadId() {
 }
 
 /**
- * Persist public form lead. Merges a sales-facing row into Academy leads.json when possible.
+ * Persist public form lead. Save to the shared CRM before archiving.
  */
 export async function persistWebLead(input) {
   const id = newLeadId();
@@ -91,51 +91,18 @@ export async function persistWebLead(input) {
     created_at,
   };
 
-  const store = await loadWebLeadsStore();
-  const leads = Array.isArray(store.leads) ? store.leads : [];
-  leads.push(lead);
-  while (leads.length > MAX_WEB) leads.shift();
-  await saveWebLeadsStore({ leads });
-
-  // Best-effort: also surface on Academy shared list for reps
-  try {
-    const sales = await loadLeadsStore();
-    const salesLeads = Array.isArray(sales.leads) ? sales.leads : [];
-    const quizLines = quiz
-      ? Object.entries(quiz)
-          .filter(([, v]) => v != null && String(v).trim() !== '')
-          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-      : [];
-    salesLeads.push({
-      id: `web_${id}`,
-      name: lead.name || lead.email,
-      city: lead.city,
-      ...(lead.address ? { address: lead.address } : {}),
-      email: lead.email,
-      phone: lead.phone,
-      company: lead.company,
-      notes: [
-        lead.message,
-        input.page_url ? `Lead page: ${input.page_url}` : '',
-        lead.services?.length ? `Services: ${lead.services.join(', ')}` : '',
-        lead.budget ? `Budget: ${lead.budget}` : '',
-        quizLines.length ? `--- Drainage quiz ---\n${quizLines.join('\n')}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-      lists: ['FrenchDrain'],
-      list: 'FrenchDrain',
-      source: 'web_form',
-      status: 'new',
-      created_at,
-    });
-    while (salesLeads.length > 20000) salesLeads.shift();
-    await saveLeadsStore({ leads: salesLeads });
-  } catch {
-    // Academy merge is optional if store missing
+  const crm = await saveForm(input, input.source_id);
+  if (!crm.duplicate) {
+    try {
+      const store = await loadWebLeadsStore();
+      const leads = Array.isArray(store.leads) ? store.leads : [];
+      leads.push(lead);
+      await saveWebLeadsStore({ leads: leads.slice(-MAX_WEB) });
+    } catch {
+      console.error('[web-leads] archive unavailable after CRM save');
+    }
   }
-
-  return lead;
+  return { ...lead, crm };
 }
 
 export function validateLeadPayload(body) {
