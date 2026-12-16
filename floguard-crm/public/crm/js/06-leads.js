@@ -1,4 +1,31 @@
 /* ================= LEADS (tracker) ================= */
+// Eligibility applies only to the sales workspace. Never prune the shared map dataset.
+const contactIds = new Set(), contactKeys = new Set();
+function refreshContactIndex(){
+ contactIds.clear(); contactKeys.clear();
+ for(const a of loadActivities()){
+  if(!a || !['call','sms','text','email','visit'].includes(a.type)) continue;
+  if(a.lead_id!=null) contactIds.add(String(a.lead_id));
+  else if(a.lead_key && a.lead_key!=='|') contactKeys.add(a.lead_key.toLowerCase());
+ }
+}
+function workspacePhone(value){
+ return String(value||'').replace(/\D/g,'').length>=7;
+}
+function workspaceEmail(value){
+ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value||'').trim());
+}
+function isWorkspaceLead(l){
+ if(!l) return false;
+ if(workspacePhone(l.phone) || workspaceEmail(l.email)) return true;
+ if(Array.isArray(l.phones) && l.phones.some(p=>workspacePhone(p && (p.number||p)))) return true;
+ if(l.has_contact_history===true || l.last_contact_at || l.last_contacted_at ||
+    contactIds.has(String(l.id)) || contactKeys.has(leadKeyOf(l))) return true;
+ // Legacy records may have only a stage or a per-service disposition.
+ const labels=[l.stage,l.status,...Object.values(l.list_status||{})];
+ return labels.some(value=>/^(contacted|called\b.*|callback|interested|follow up|assessment booked|estimate sent|quoted|deposit collected|contract signed|closed|won|not interested)$/.test(
+  String(value||'').trim().toLowerCase().replace(/[_-]+/g,' ')));
+}
 function industries(){ const s=new Set(); state.forEach(l=>{ if(l.industry) s.add(l.industry); }); return [...s].sort(); }
 function listBadge(list){ return list==='FrenchDrain'?'web':list==='SumpPump'?'dnd':list==='YardDrainage'?'med':list==='Maintenance'?'acad':list==='PropertyMgmt'?'pm':'web'; }
 
@@ -302,7 +329,7 @@ function visibleLeads(opts){
  const out=[];
  state.forEach(function(l){
   normalizeLead(l);
-  if(!inView(l)) return;
+  if(!isWorkspaceLead(l) || !inView(l)) return;
   if(ind&&l.industry!==ind) return;
   if(city&&l.city!==city) return;
   if(dueOnly && !(isDueThisMonth(l)||isOverdue(l))) return;
@@ -347,15 +374,17 @@ document.addEventListener('click', function(e){
 });
 ['tabs','filterChips'].forEach(function(id){ const el=document.getElementById(id); if(el) el.addEventListener('click', resetLeadsPage, true); });
 function paintCauseTabCounts(){
+ const eligible=state.filter(isWorkspaceLead);
  const tabs=document.getElementById('tabs'); if(!tabs) return;
  tabs.querySelectorAll('button[data-list]').forEach(function(b){
   const c=b.getAttribute('data-list');
-  const n=c==='All'?state.length:state.filter(function(l){ return leadLists(l).includes(c); }).length;
+  const n=c==='All'?eligible.length:eligible.filter(function(l){ return leadLists(l).includes(c); }).length;
   let sp=b.querySelector('.tab-n'); if(!sp){ sp=document.createElement('span'); sp.className='tab-n num'; b.appendChild(sp); }
   sp.textContent=String(n);
  });
 }
 function render(){
+ refreshContactIndex();
  syncDueFilterUi();
  const fg=window.FG&&FG.ready;
  const ind=document.getElementById('industry').value;
@@ -363,7 +392,7 @@ function render(){
  const dueOnly=view==='Maintenance' && !!(document.getElementById('dueThisMonth')&&document.getElementById('dueThisMonth').checked);
  const tb=document.getElementById('tbody'); tb.innerHTML='';
  let dueCount=0;
- state.forEach(function(l){ normalizeLead(l); if(leadLists(l).includes('Maintenance') && (isDueThisMonth(l)||isOverdue(l))) dueCount++; });
+ state.forEach(function(l){ normalizeLead(l); if(isWorkspaceLead(l) && leadLists(l).includes('Maintenance') && (isDueThisMonth(l)||isOverdue(l))) dueCount++; });
  const list=visibleLeads();
  const shown=list.length;
  const sel=fg&&FG.views?FG.views.selection:null;
@@ -417,7 +446,7 @@ function render(){
  cdl.innerHTML=cities().map(c=>`<option value="${esc(c)}">`).join('');
  paintCauseTabCounts();
  document.getElementById('stats').innerHTML=
- `Showing <b class="num">${shown}</b> of <span class="num">${state.length}</span> leads`+
+ `Showing <b class="num">${shown}</b> of <span class="num">${state.filter(isWorkspaceLead).length}</span> leads`+
  (view!=='All'?' · status shown for <b>'+esc(causeLabel(view))+'</b>':' · status shown for each lead\'s primary cause')+
  (view==='Maintenance'?(' · due this month: <b>'+dueCount+'</b>'):'')+
  (dueOnly?' · <b>Due filter on</b>':'')+
@@ -440,6 +469,7 @@ document.getElementById('tbody').addEventListener('change',e=>{
  const tr=e.target.closest('tr'); if(!tr) return;
  const l=state.find(x=>String(x.id)===tr.dataset.id); if(!l) return;
  if(e.target.matches('input.row-sel')){ if(window.FG&&FG.views) FG.views.toggleSelect(l.id, e.target.checked, e); return; }
+ if(['phone','email'].includes(e.target.dataset.f) && !isWorkspaceLead(l)){ render(); return; }
  // Cause checkbox toggle
  if(e.target.matches('input[data-cause]')){
  const cause=e.target.getAttribute('data-cause');
@@ -521,7 +551,12 @@ document.getElementById('search').addEventListener('input',render);
 document.getElementById('dueThisMonth')?.addEventListener('change',render);
 document.getElementById('addBtn').addEventListener('click',()=>{
  const primary=LISTS.includes(view)?view:'Website';
- const lead={id:nextId(),name:'',city:'',industry:document.getElementById('industry').value||'',list:primary,lists:[primary],list_status:{},phone:'',website:'',contact:'',status:'New',notes:'',lists_touched:true,stage:'new',created_at:new Date().toISOString()};
+ const name=(prompt('Lead name or business')||'').trim();
+ if(!name) return;
+ const contact=(prompt('Enter a phone number or email to add this lead.')||'').trim();
+ if(!contact) return;
+ if(!workspaceEmail(contact) && (!workspacePhone(contact) || /[^+0-9().\s-]/.test(contact))){ alert('Enter a valid phone number or email address.'); return; }
+ const lead={id:nextId(),name,city:'',industry:document.getElementById('industry').value||'',list:primary,lists:[primary],list_status:{},phone:workspaceEmail(contact)?'':contact,email:workspaceEmail(contact)?contact:'',website:'',contact:'',status:'New',notes:'',lists_touched:true,stage:'new',created_at:new Date().toISOString()};
  setListStatus(lead, primary, 'New');
  state.unshift(lead);
  saveLeads(); render();
@@ -704,7 +739,7 @@ async function enrichVisibleLeads(){
  const visible=[];
  state.forEach(function(l){
   normalizeLead(l);
-  if(!inView(l)) return;
+  if(!isWorkspaceLead(l) || !inView(l)) return;
   if(ind&&l.industry!==ind) return;
   if(city&&l.city!==city) return;
   if(dueOnly && !(isDueThisMonth(l)||isOverdue(l))) return;
@@ -781,7 +816,7 @@ document.getElementById('csvBtn').addEventListener('click',()=>{
  const dueOnly=view==='Maintenance' && !!(document.getElementById('dueThisMonth')&&document.getElementById('dueThisMonth').checked);
  const cols=['name','address','city','zip','parcel_id','industry','list','phone','email','website','contact','status','mgmt_company_name','maintenance_next_due','maintenance_frequency','maintenance_plan','next_follow_up_at','notes'];
  const head=['Name','Address','City','ZIP','Parcel','Industry','List','Phone','Email','Website','Contact','Status','Mgmt co','Next due','Frequency','Plan','Follow-up','Notes','DNS'];
- let list=state.filter(inView);
+ let list=state.filter(isWorkspaceLead).filter(inView);
  if(dueOnly){
   list=list.filter(function(l){ return isDueThisMonth(l)||isOverdue(l); });
  }

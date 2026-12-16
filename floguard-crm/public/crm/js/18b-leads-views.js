@@ -6,7 +6,7 @@
 'use strict';
 const FG=window.FG; if(!FG) return;
 const h=FG.h;
-const LS_CHIPS='floguard_leads_chips_v1', LS_SORT='floguard_leads_sort_v1', LS_VIEW='floguard_leads_view_v1', LS_STORM='floguard_storm_dismissed_v1', LS_TODAY='floguard_today_collapsed_v1';
+const LS_CHIPS='floguard_leads_chips_v2', LS_SORT='floguard_leads_sort_v1', LS_VIEW='floguard_leads_view_v1', LS_STORM='floguard_storm_dismissed_v1', LS_TODAY='floguard_today_collapsed_v1';
 const V=FG.views={selection:new Set(), active:null};
 function readJson(k, d){ try{ const v=JSON.parse(localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } }
 V.chips=Object.assign({has_phone:false, no_phone:false, dnc:false, due_today:false, stage:''}, readJson(LS_CHIPS, {}));
@@ -151,7 +151,7 @@ function paintSelection(){
   const c=$('bulkCount'); if(c) c.textContent=n+' selected';
  }
 }
-V.selectedLeads=function(){ return [...V.selection].map(FG.leadById).filter(Boolean); };
+V.selectedLeads=function(){ return [...V.selection].map(FG.leadById).filter(isWorkspaceLead); };
 $('selAll')&&$('selAll').addEventListener('change', function(e){
  document.querySelectorAll('#tbody tr[data-id]').forEach(function(r){ if(e.target.checked) V.selection.add(r.dataset.id); else V.selection.delete(r.dataset.id); });
  paintSelection();
@@ -379,7 +379,7 @@ V.funnelData=function(){
  const counts={}; FG.STAGES.forEach(function(s){ counts[s]=0; });
  let openVal=0, wonMonth=0, wonMonthVal=0, withPhone=0, dialable=0, dnc=0;
  const ms=monthStart();
- state.forEach(function(l){
+ state.filter(isWorkspaceLead).forEach(function(l){
   const s=FG.stageOf(l); counts[s]++;
   const amt=Number(l.amount)||0;
   if(s==='contacted'||s==='assessment_booked'||s==='estimate_sent'||s==='new') openVal+=amt;
@@ -389,7 +389,7 @@ V.funnelData=function(){
   if(FG.phone.best(l)) dialable++;
   if(FG.phone.anyDnc(l)) dnc++;
  });
- if(FG.isServer() && V.funnel && V.funnel.funnel){ FG.STAGES.forEach(function(s){ if(s in V.funnel.funnel) counts[s]=Number(V.funnel.funnel[s])||0; }); }
+ // Shared funnel includes map-only parcels. Use the eligible rows counted above.
  const since=Date.now()-7*86400000;
  const acts={call:0, text:0, email:0};
  loadActivities().forEach(function(a){
@@ -398,7 +398,7 @@ V.funnelData=function(){
   if(ty in acts) acts[ty]++;
  });
  const total=FG.STAGES.reduce(function(n,s){ return n+counts[s]; },0);
- return {counts:counts, total:total, openVal:openVal, wonMonth:wonMonth, wonMonthVal:wonMonthVal, withPhone:withPhone, dialable:dialable, dnc:dnc, leads:state.length, acts:acts};
+ return {counts:counts, total:total, openVal:openVal, wonMonth:wonMonth, wonMonthVal:wonMonthVal, withPhone:withPhone, dialable:dialable, dnc:dnc, leads:total, acts:acts};
 };
 function paintFunnel(){
  const box=$('funnelStrip'); if(!box) return;
@@ -421,19 +421,14 @@ $('funnelStrip')&&$('funnelStrip').addEventListener('click', function(e){
  const c=e.target.closest('[data-chip-go]');
  if(c){ V.chips.has_phone=true; V.chips.no_phone=false; saveChips(); render(); }
 });
-V.reloadFunnel=async function(){
- if(!FG.isServer()){ V.funnel=null; paintFunnel(); return; }
- const res=await FG.leadsApi('funnel', {});
- if(res.ok && res.data) V.funnel=res.data;
- paintFunnel();
-};
+V.reloadFunnel=async function(){ paintFunnel(); };
 
 /* ---------------- Today strip ---------------- */
 const SNOOZE=[['1h','1 hour'],['tomorrow','Tomorrow 9 AM'],['3d','In 3 days'],['1w','Next week']];
 let todayItems=[], todayAll=false;
 function paintToday(){
  const box=$('todayStrip'); if(!box) return;
- todayItems=FG.tasks.due();
+ todayItems=FG.tasks.due().filter(function(t){ return isWorkspaceLead(t.lead); });
  const over=todayItems.filter(function(t){ return t.bucket==='overdue'; }).length;
  const today=todayItems.length-over;
  const collapsed=localStorage.getItem(LS_TODAY)==='1';

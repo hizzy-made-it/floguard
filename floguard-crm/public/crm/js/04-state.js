@@ -1,5 +1,5 @@
 /* ================= STATE ================= */
-let state=loadLeads(); let view='FrenchDrain';
+let state=loadLeads(); let view='All';
 let chats=loadChats(); // {coach:[], roleplay:[], review:[]}
 let rpActive=null; // active scenario id
 
@@ -200,6 +200,7 @@ function mergeServerLeads(serverLeads){
  claimed.add(existing);
  matched++;
  if(raw.id!=null) existing.server_id=raw.id;
+ if(typeof raw.has_contact_history==='boolean') existing.has_contact_history=raw.has_contact_history;
  const newer=serverIsNewer(existing, inc);
  const localDnc=existing.phone_dnc===true;
  // Prefer explicit server lists when present; else union

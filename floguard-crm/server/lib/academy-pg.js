@@ -186,7 +186,7 @@ function orgClause(orgId) {
  * Keyset page of lead rows ordered by (updated_at, id) ascending.
  * cursor = "<updated_at>|<id>" of the last row seen; since = ISO timestamp (exclusive).
  */
-export async function pgListLeadRows({ since = null, cursor = null, limit = PAGE, includeDeleted = false, orgId } = {}) {
+export async function pgListLeadRows({ includeContact = false, since = null, cursor = null, limit = PAGE, includeDeleted = false, orgId } = {}) {
   const org = orgId === undefined ? await orgIdOrNull() : orgId;
   const lim = Math.max(1, Math.min(Number(limit) || PAGE, PAGE));
   let q = `select=*&order=updated_at.asc,id.asc&limit=${lim + 1}${orgClause(org)}`;
@@ -205,19 +205,34 @@ export async function pgListLeadRows({ since = null, cursor = null, limit = PAGE
     if (!ISO_TS_RE.test(String(since)) || Number.isNaN(Date.parse(since))) throw new LeadsError(400, 'bad_since', 'since must be an ISO timestamp');
     q += `&updated_at=gt.${ENC(since)}`;
   }
-  const rows = (await restGet('leads', q)) || [];
+  // A left embed keeps uncontacted map parcels in the same paged response.
+  // Return only a boolean to clients, never a message body or a generic activity timestamp.
+  let rows;
+  if (includeContact) {
+    const query = q.replace('select=*', 'select=*,touch:lead_activity(type)') +
+      '&touch.type=in.(call,text,email,visit)&touch.limit=1';
+    try {
+      rows = (await restGet('leads', query)) || [];
+    } catch (err) {
+      if (err?.status !== 400) throw err;
+      // Older schemas without a PostgREST relationship still support the legacy list.
+      rows = (await restGet('leads', q)) || [];
+    }
+  } else {
+    rows = (await restGet('leads', q)) || [];
+  }
   const has_more = rows.length > lim;
   const page = has_more ? rows.slice(0, lim) : rows;
   const last = page[page.length - 1];
   return { rows: page, has_more, next_cursor: has_more && last ? `${last.updated_at}|${last.id}` : null };
 }
 
-async function loadAllLeadRows({ includeDeleted = false, orgId } = {}) {
+async function loadAllLeadRows({ includeContact = false, includeDeleted = false, orgId } = {}) {
   const org = orgId === undefined ? await orgIdOrNull() : orgId;
   const all = [];
   let cursor = null;
   for (let i = 0; i < 100; i += 1) {
-    const { rows, has_more, next_cursor } = await pgListLeadRows({ cursor, includeDeleted, orgId: org });
+    const { rows, has_more, next_cursor } = await pgListLeadRows({ includeContact, cursor, includeDeleted, orgId: org });
     all.push(...rows);
     if (!has_more) break;
     cursor = next_cursor;
@@ -242,12 +257,17 @@ export async function pgListLeads({ since = null, cursor = null, limit = null, i
   const paged = !!(since || cursor || limit);
   // deleted rows are reported only for change feeds (`since`), consistently across pages
   const inclDel = includeDeleted ?? !!since;
+  const toListLead = row => {
+    const lead = rowToLead(row);
+    if (Array.isArray(row.touch)) lead.has_contact_history = row.touch.length > 0;
+    return lead;
+  };
   if (!paged) {
-    const rows = await loadAllLeadRows({ includeDeleted: inclDel });
-    return { leads: rows.map(rowToLead), updated_at: maxUpdated(rows), next_cursor: null, has_more: false };
+    const rows = await loadAllLeadRows({ includeContact: true, includeDeleted: inclDel });
+    return { leads: rows.map(toListLead), updated_at: maxUpdated(rows), next_cursor: null, has_more: false };
   }
-  const { rows, has_more, next_cursor } = await pgListLeadRows({ since, cursor, limit: limit || PAGE, includeDeleted: inclDel });
-  return { leads: rows.map(rowToLead), updated_at: maxUpdated(rows), next_cursor, has_more };
+  const { rows, has_more, next_cursor } = await pgListLeadRows({ includeContact: true, since, cursor, limit: limit || PAGE, includeDeleted: inclDel });
+  return { leads: rows.map(toListLead), updated_at: maxUpdated(rows), next_cursor, has_more };
 }
 
 async function insertRows(rows) {
