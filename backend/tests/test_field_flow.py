@@ -95,3 +95,19 @@ class Review(unittest.IsolatedAsyncioTestCase):
     flow.set=AsyncMock()
     await flow.process({**job,'stop':True})
     self.assertEqual(flow.send.await_count,0)
+
+class Calendar(unittest.IsolatedAsyncioTestCase):
+ async def test_disabled_and_busy(self):
+    import field_calendar as cal
+    import time
+    flow=SimpleNamespace(calendar_token='test',mailbox_live=lambda:True)
+    with patch.dict(os.environ,{'FG_VISIT_TIMES_ET':''}):
+        self.assertFalse(await cal.openings(flow))
+    with patch.dict(os.environ,{'FG_VISIT_TIMES_ET':'09:00,14:00'}):
+        slots=cal.candidates(time.time())
+        first=min(slots)
+        event={'start':{'dateTime':cal.iso(first)},'end':{'dateTime':cal.iso(first+3600)},'showAs':'busy'}
+        with patch('field_calendar.http',return_value={'value':[event]}):
+            free=await cal.openings(flow)
+            self.assertNotIn(first,free)
+            self.assertEqual(len(free),len(slots)-1)

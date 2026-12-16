@@ -29,7 +29,7 @@ async def inbound(flow,event,contact):
         return
     if active or await flow.db.flow_blocks.find_one({'_id':{'$in':ids}}):return
     prior=await store.find_one({'keys':{'$in':ids},'created':{'$gt':now()-DAY}})
-    if prior:
+    if prior and not (prior.get('status')=='callback' and contact['channel']=='sms'):
         if prior['_id']!=event:await store.update_one({'_id':prior['_id']},{'$set':{'closed':True}})
         return
     lead=await crm('inquiry',contact=contact,message_id=event)
@@ -39,10 +39,11 @@ async def inbound(flow,event,contact):
     target=contact.get('email') or ''
     # A missed call or a Voice notification cannot consent to texts from another number.
     allow_sms=(channel=='sms' and not state.get('phone_dnc'))
-    if not allow_sms and not target and channel=='call' and re.search(r'email me',msg,re.I):
+    if not allow_sms and not target and channel in ('call','text') and not re.search(r'only text|no email',msg,re.I):
         target=state.get('email','')
+    if target and await flow.db.flow_blocks.find_one({'_id':'e:'+key(address(target))}):return
     status='callback'
-    if not (await store.update_one({'_id':event},{'$setOnInsert':{'keys':ids,'created':now(),'lead':lead['id'],'status':'reserved','contact':contact}},upsert=True)).upserted_id:return
+    if not (await store.update_one({'_id':event},{'$setOnInsert':{'keys':list(set(ids+contact_keys({'email':target}))),'created':now(),'lead':lead['id'],'status':'reserved','contact':contact}},upsert=True)).upserted_id:return
     if allow_sms:
         await send_sms(contact['phone'],SMS)
         status='sms'
@@ -104,7 +105,7 @@ async def poll(flow,provider):
                 if not sender or sender==address(flow.reply) or re.search(r'noreply|no-reply|mailer-daemon|@(hdconnex|floguardfl)\.com$',sender):continue
                 if headers_in.get('auto-submitted','no')!='no' or 'list-unsubscribe' in headers_in:continue
                 known=await flow.db.form_requests.find_one({'keys':'e:'+key(sender)}) or await flow.jobs.find_one({'keys':'e:'+key(sender)})
-                if not known and (not SERVICE.search(subj+' '+detail) or not re.search(r'\b(estimate|quote|need|help|assessment|request|visit|looking for)\b',subj+' '+detail,re.I)):continue
+                if not known and (not SERVICE.search(subj+' '+detail) or not re.search(r'floguard|french drain|sump pump|drainage (?:estimate|problem|system|assessment)',subj+' '+detail,re.I) or not re.search(r'\b(estimate|quote|need|help|assessment|request|visit|looking for)\b',subj+' '+detail,re.I)):continue
                 events.append((key('ms:'+m['id']),{'email':sender,'name':m['from']['emailAddress'].get('name') or sender,'message':detail,'channel':'email'}))
             url=data.get('@odata.nextLink')
             params=None
@@ -113,6 +114,7 @@ async def poll(flow,provider):
         await inbound(flow,event,contact)
         await flow.db.flow_events.update_one({'_id':event},{'$set':{'at':now()}},upsert=True)
     await flow.db.flow_sync.update_one({'_id':provider},{'$set':{'cursor':max(cutoff,stop-60)}},upsert=True)
+    if not gmail:flow.calendar_token=token['access_token']
     flow.inbox[provider]=now()
 
 async def reminders(flow):
@@ -120,6 +122,6 @@ async def reminders(flow):
     row=await flow.db.form_requests.find_one({'closed':{'$ne':True},'status':'email','remind':{'$lte':now()},'created':{'$gt':now()-2*DAY}})
     if row:
         state=await crm('state',lead_id=row['lead'])
-        if not blocked(state) and not state.get('form_at') and not await flow.jobs.find_one({'keys':{'$in':row['keys']}}):
+        if not await flow.db.flow_blocks.find_one({'_id':{'$in':row['keys']}}) and not blocked(state) and not state.get('form_at') and not await flow.jobs.find_one({'keys':{'$in':row['keys']}}):
             await flow.send(row['target'],'A reminder about your FloGuard assessment',INVITE,row['_id']+'-reminder')
         await flow.db.form_requests.update_one({'_id':row['_id']},{'$set':{'closed':True}})

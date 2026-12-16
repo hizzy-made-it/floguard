@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, Response, RedirectResponse
 from field_flow import Flow, ROOT, now, sig, secret, key, money, crm, encode, DAY
+import field_calendar
 from field_inbox import inbound, reminders, poll
 
 log=logging.getLogger('fieldroutes')
@@ -72,7 +73,15 @@ def routes(flow):
         if req.method=='POST':
             f=await req.form()
             action=f.get('action')
-            if j.get('status') in ('Opted out','Walkthrough booked','Declined') and action!='stop':raise HTTPException(409)
+            if (j.get('confirmed') or j.get('status') in ('Opted out','Walkthrough booked','Declined')) and action!='stop':raise HTTPException(409)
+            if action=='reserve':
+                try:
+                    booked=await field_calendar.book(flow,j,str(f.get('slot','')))
+                except Exception:
+                    log.warning('Calendar confirmation unavailable')
+                    raise HTTPException(503,'Verify your email invitation or call FloGuard before retrying.')
+                if not booked:raise HTTPException(409,'Time no longer available. Refresh the estimate for updated times.')
+                return RedirectResponse(flow.link(j),303,headers=NO_CACHE)
             if action not in ('accept','book','stop','decline'):raise HTTPException(400)
             patch={'stop':True,'dirty':True,'step':'done'}
             if action=='book':
@@ -93,6 +102,18 @@ def routes(flow):
         title=html.escape(j['status'])
         schedule=os.getenv('FLOGUARD_BOOKING_URL','')
         calendar=('<p><a href="'+html.escape(schedule,quote=True)+'">Choose an appointment</a></p>' if schedule.startswith('https://') else '')
+        if j.get('confirmed'):
+            calendar='<p>Confirmed for '+html.escape(j['booking'])+'</p>'
+        elif os.getenv('FG_VISIT_TIMES_ET') and j['status'] not in ('Opted out','Declined','Walkthrough booked'):
+            try:
+                slots=await field_calendar.openings(flow)
+                if slots:
+                    options=''.join(f'<option value="{t}">{label}</option>' for t,label in sorted(slots.items())[:15])
+                    calendar='<form method="post"><label>Available visits <select name="slot">'+options+'</select></label><button name="action" value="reserve">Book this time and email my invitation</button></form>'
+            except Exception:log.warning('Calendar unavailable, request only')
+        if j.get('confirmed') or j['status'] in ('Walkthrough booked','Opted out','Declined'):
+            when=html.escape(j.get('booking','')) if j.get('confirmed') else ''
+            return HTMLResponse(f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>FloGuard</title><main style="max-width:560px;margin:10vh auto;font:18px system-ui;padding:24px"><h1>FloGuard</h1><p>{title} {when}</p><a href="?file=pdf">View preliminary estimate</a><p>Questions or changes? Call (386) 259-0023.</p></main>',headers=NO_CACHE)
         return HTMLResponse(f"""<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FloGuard | Preliminary estimate</title><style>body{{background:#eef6f5;color:#102d42;font:17px/1.5 system-ui;margin:6vh auto;padding:20px;max-width:580px}}main{{background:white;padding:30px;border-radius:14px}}button,input,a{{font:inherit;padding:12px;margin:6px 0;display:block;box-sizing:border-box;width:100%;border-radius:6px}}button,a{{background:#006f70;color:white;border:none;cursor:pointer;text-align:center}}input{{border:1px solid #799}}small{{color:#476375}}</style>
 <main><b>FloGuard</b><h1>Preliminary estimate</h1><h2>{money(j['total'])}</h2><p>{title}</p>
@@ -131,7 +152,7 @@ async def run(flow):
                 except Exception as exc:
                     retry=j.get('retry',0)+1
                     log.error('FLOW_RETRY step=%s attempt=%s error=%s',j['step'],retry,type(exc).__name__)
-                    if retry>=5:await flow.set(j,'review',status='Review required',flags=['Check '+j['step']+' provider or input'])
+                    if retry>=5:await flow.set(j,'review',status='Review required',notify_owner=True,flags=['Check '+j['step']+' provider or input'])
                     else:await jobs.update_one({'_id':j['_id'],'step':j['step']},{'$set':{'due':now()+15*2**retry,'retry':retry}})
             dirty=await jobs.find_one_and_update({'dirty':True,'superseded':{'$ne':True},'$or':[{'sync_at':{'$exists':False}},{'sync_at':{'$lt':now()}}]},
                 {'$set':{'sync_at':now()+30}})

@@ -160,7 +160,10 @@ class Flow:
                 return await self.set(j,'review',status='Review required',flags=['Check recipient, status or pricing'])
             if await self.db.flow_blocks.find_one({'_id':{'$in':j['keys']}}):
                 return await self.set(j,'done',status='Opted out',stop=True)
-            if await self.jobs.find_one({'_id':v,'stop':True}):return
+            current=await self.jobs.find_one({'_id':v},{'stop':1,'step':1,'superseded':1})
+            if current and (current.get('stop') or current.get('superseded') or current.get('step')!='deliver'):return
+            if not j.get('approved') and os.getenv('FG_REVIEW_ALL')=='1':
+                return await self.set(j,'review',status='Review required',notify_owner=True)
             if not j.get('approved') and await self.jobs.find_one({'lead':j['lead'],'_id':{'$ne':v},'mail':{'$exists':True},'created':{'$gte':now()-DAY}}):
                 return await self.set(j,'review',status='Review required',flags=['Another estimate was recently sent'])
             text=('Thanks for completing your FloGuard assessment. Your preliminary budget is '+money(j['total'])+
@@ -200,8 +203,11 @@ class Flow:
         if now()-j['sent']<[2,5,14][i]*DAY or not self.mailbox_live():
             return await self.set(j,'follow',1800)
         state=await crm('state',lead_id=j['lead'])
+        if await self.db.flow_blocks.find_one({'_id':{'$in':j['keys']}}):
+            return await self.set(j,'done',stop=True)
         if blocked(state) or address(state.get('email'))!=address(j['answers']['email']) or j.get('accepted') or j.get('booking'):
             return await self.set(j,'done',stop=True)
+        if await self.jobs.find_one({'_id':j['_id'],'stop':True}):return
         line=['Any questions about the proposed drainage work?', 'Would you like a free on-site walkthrough?', 'This is our final check-in about your drainage estimate.'][i]
         await self.send(j['answers']['email'],'FloGuard estimate follow-up',line+'\n\nReview your estimate or stop follow-ups: '+self.link(j),j['_id']+'-follow-'+str(i))
         return await self.set(j,'follow',DAY,follow_index=i+1)
