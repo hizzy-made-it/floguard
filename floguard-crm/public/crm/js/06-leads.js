@@ -331,9 +331,9 @@ function queueRanks(){
 async function runRanks(){
  ranking=true;
  while(rankQueue.length){
-  const keys=rankQueue.splice(0,4);
+  const keys=rankQueue.splice(0,2);
   try{
-   const data=await fsiFetch({action:'lead_scores',sites:keys.map(k=>JSON.parse(k))},AbortSignal.timeout(20000));
+   const data=await fsiFetch({action:'lead_scores',sites:keys.map(k=>JSON.parse(k))},AbortSignal.timeout(30000));
    if(data.results?.length!==keys.length) throw Error('Missing scores');
    keys.forEach((k,i)=>siteRanks.set(k,{...data.results[i],expires:Date.now()+15*60*1000}));
    cacheRanks();
