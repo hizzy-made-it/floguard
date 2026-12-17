@@ -295,20 +295,37 @@ function refreshCityFilter(){
 // Cache by site, never by contact. A changed address starts a fresh lookup.
 const siteRanks=new Map();
 const rankQueue=[];
+// Reuse only verified scores for this session. Never cache failures or guesses.
+const rankCacheKey='floguard.parcelScores.v1';
+function cacheRanks(){
+ try{
+  const records=Array.from(siteRanks).filter(([,r])=>r.score!=null && r.expires>Date.now()).slice(-500);
+  sessionStorage.setItem(rankCacheKey,JSON.stringify(records));
+ }catch{}
+}
+try{
+ for(const [key,r] of JSON.parse(sessionStorage.getItem(rankCacheKey)||'[]')){
+  if(r.expires>Date.now() && Number.isFinite(r.score)) siteRanks.set(key,r);
+ }
+}catch{}
 let ranking=false;
 function siteKey(l){
  return JSON.stringify({address:l.address||'',city:l.city||'',zip:l.zip||'',parcel_id:l.parcel_id||''});
 }
 function queueRanks(){
  if(typeof fsiFetch!=='function'||!getToken()) return;
+ const pending=[];
  for(const l of state){
   if(!isWorkspaceLead(l)) continue;
   const key=siteKey(l);
-  if(siteRanks.has(key)) continue;
+  const previous=siteRanks.get(key);
+  if(previous && (!previous.expires || previous.expires>Date.now())) continue;
   if(!l.parcel_id && !/^\s*\d+[a-z]?\s+\S/i.test(l.address||'')) continue;
   siteRanks.set(key,{status:'Scoring…'});
-  rankQueue.push(key);
+  pending.push(l);
  }
+ pending.sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0));
+ for(let i=pending.length-1;i>=0;i--) rankQueue.unshift(siteKey(pending[i]));
  if(!ranking && rankQueue.length) runRanks();
 }
 async function runRanks(){
@@ -318,7 +335,8 @@ async function runRanks(){
   try{
    const data=await fsiFetch({action:'lead_scores',sites:keys.map(k=>JSON.parse(k))},AbortSignal.timeout(20000));
    if(data.results?.length!==keys.length) throw Error('Missing scores');
-   keys.forEach((k,i)=>siteRanks.set(k,data.results[i]));
+   keys.forEach((k,i)=>siteRanks.set(k,{...data.results[i],expires:Date.now()+15*60*1000}));
+   cacheRanks();
   }catch{
    keys.forEach(k=>siteRanks.set(k,{status:'Map offline'}));
    setTimeout(()=>{for(const k of keys) siteRanks.delete(k); queueRanks();},120000);
