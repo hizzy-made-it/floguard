@@ -314,7 +314,7 @@ function queueRanks(){
 async function runRanks(){
  ranking=true;
  while(rankQueue.length){
-  const keys=rankQueue.splice(0,10);
+  const keys=rankQueue.splice(0,4);
   try{
    const data=await fsiFetch({action:'lead_scores',sites:keys.map(k=>JSON.parse(k))},AbortSignal.timeout(20000));
    if(data.results?.length!==keys.length) throw Error('Missing scores');
@@ -329,7 +329,7 @@ async function runRanks(){
    const lead=byId.get(row.dataset.id), cell=row.querySelector('.cell-score');
    if(lead && cell) cell.innerHTML=scoreCellHtml(lead);
   });
-  if(rankQueue.length) await new Promise(resolve=>setTimeout(resolve,1200));
+  if(rankQueue.length) await new Promise(resolve=>setTimeout(resolve,1100));
  }
  ranking=false;
  if(window.FG?.views?.sort?.key==='score' && !document.activeElement?.closest('#tbody')) render();

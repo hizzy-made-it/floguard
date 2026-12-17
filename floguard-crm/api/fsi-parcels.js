@@ -673,11 +673,11 @@ async function leadScores(body,res) {
   const sites=body.sites.map(s=>siteParts(s||{}));
   const filters=sites.filter(s=>/^[A-Za-z0-9-]{1,40}$/.test(s.id)).map(s=>'parcel_id.eq.'+s.id);
   try {
-    const prefixes=sites.map(s=>s.street.match(/^\d+[A-Z]? (?:[NSEW] )?[A-Z0-9-]{1,25}/)?.[0]).filter(Boolean)
-      .map(p=>p.replace(/ ([NSEW]) /,' $1[A-Z]{0,5} '));
-    // One anchored house-number expression avoids N case-insensitive scans per row.
     const terms=filters;
-    if(prefixes.length) terms.push('address.imatch."^('+prefixes.join('|')+')"');
+    for(const s of sites){
+      const number=s.street.match(/^\d+[A-Z]? /)?.[0];
+      if(number && !s.id) terms.push('address.like."'+number+'*"');
+    }
     const rows=terms.length ? await restGet('parcel_risk',
       'select=parcel_id,address,city,zip,must_have_score,fsi_live,fsi_static,fema_zone,hsg&limit=900&or='+
       encodeURIComponent('('+terms.join(',')+')')) : [];
