@@ -11,9 +11,95 @@ NO_CACHE={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'
 def summary(j):
     return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved'] if k in j},'pdf':bool(j.get('pdf'))}
 
+class HideAuthQuery(logging.Filter):
+    def filter(self,record):
+        if isinstance(record.args,tuple) and len(record.args)==5 and '/flow/oauth/' in str(record.args[2]):
+            args=list(record.args)
+            args[2]=str(args[2]).split('?')[0]
+            record.args=tuple(args)
+        return True
+
+logging.getLogger('uvicorn.access').addFilter(HideAuthQuery())
+
 def routes(flow):
     r=APIRouter(prefix='/flow')
     jobs=flow.jobs
+    # Bind the one-time authorization to this browser and the configured mailbox.
+    from urllib.parse import urlencode
+    from field_flow import http
+    from fastapi.responses import PlainTextResponse
+
+    def provider_settings(provider):
+        if provider not in ('google','microsoft'):
+            raise HTTPException(404)
+        google = provider == 'google'
+        prefix = 'GOOGLE_' if google else 'MS_'
+        client = os.getenv(prefix+'CLIENT_ID','').strip()
+        password = os.getenv(prefix+'CLIENT_SECRET','').strip()
+        if not client or not password or len(secret()) < 24:
+            raise HTTPException(503,'Mailbox client is not configured')
+        tenant = os.getenv('MS_TENANT_ID') or 'organizations'
+        ms = 'https://login.microsoftonline.com/'+tenant+'/oauth2/v2.0/'
+        return dict(client=client, password=password, redirect=ROOT+'/oauth/'+provider+'/callback',
+                    auth='https://accounts.google.com/o/oauth2/v2/auth' if google else ms+'authorize',
+                    token='https://oauth2.googleapis.com/token' if google else ms+'token',
+                    scope='https://www.googleapis.com/auth/gmail.readonly' if google else 'offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read',
+                    account='heathtroutman3@gmail.com' if google else 'heath@hdconnex.com',
+                    dbid='gmail' if google else 'outlook')
+
+    @r.get('/oauth/{provider}/start',include_in_schema=False)
+    async def connect(provider:str):
+        cfg=provider_settings(provider)
+        verifier=secrets.token_urlsafe(48)
+        state=sig(provider+verifier)
+        params=dict(client_id=cfg['client'],redirect_uri=cfg['redirect'],response_type='code',
+                    scope=cfg['scope'],state=state,code_challenge_method='S256',
+                    code_challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('='),
+                    prompt='consent')
+        if provider=='google':
+            params['access_type']='offline'
+        result=RedirectResponse(cfg['auth']+'?'+urlencode(params),303,headers=NO_CACHE)
+        result.set_cookie('__Host-fg-'+provider,verifier,max_age=600,secure=True,httponly=True,samesite='lax',path='/')
+        return result
+
+    @r.get('/oauth/{provider}/callback',include_in_schema=False)
+    async def callback(provider:str,req:Request):
+        cfg=provider_settings(provider)
+        cookie='__Host-fg-'+provider
+        verifier=req.cookies.get(cookie,'')
+        state=req.query_params.get('state','')
+        if not re.fullmatch('[A-Za-z0-9_-]{64}',verifier) or not hmac.compare_digest(sig(provider+verifier).encode(),state.encode()):
+            raise HTTPException(400,'Restart mailbox authorization in the same browser')
+        code=req.query_params.get('code')
+        if not code:
+            raise HTTPException(400,'Mailbox permission was not granted')
+        try:
+            tokens=await http('POST',cfg['token'],data=dict(client_id=cfg['client'],client_secret=cfg['password'],
+                code=code,code_verifier=verifier,redirect_uri=cfg['redirect'],grant_type='authorization_code'))
+            headers={'Authorization':'Bearer '+tokens['access_token']}
+            if provider=='google':
+                info=await http('GET','https://gmail.googleapis.com/gmail/v1/users/me/profile',headers=headers)
+                email=info.get('emailAddress')
+            else:
+                info=await http('GET','https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName',headers=headers)
+                email=info.get('mail') or info.get('userPrincipalName')
+                await http('GET','https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$top=1&$select=id',headers=headers)
+            if (email or '').strip().lower()!=cfg['account']:
+                raise HTTPException(403,'Incorrect mailbox. No connection saved. Restart with the designated account.')
+            if not tokens.get('refresh_token'):
+                raise HTTPException(400,'No offline access granted. Restart authorization.')
+            await flow.db.flow_sync.update_one({'_id':cfg['dbid']},{'$set':{'refresh':tokens['refresh_token'],
+                'connected_at':now()},'$setOnInsert':{'cursor':int(now())+1}},upsert=True)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log.warning('MAIL_CONNECT %s %s',provider,type(exc).__name__)
+            raise HTTPException(502,'Mailbox authorization failed. Check client credentials and permissions.') from None
+        log.info('MAIL_CONNECTED %s',provider)
+        result=PlainTextResponse('FloGuard mailbox connected. You may close this tab.',headers=NO_CACHE)
+        result.delete_cookie(cookie,secure=True,httponly=True,samesite='lax')
+        return result
+
     @r.post('/crm')
     async def internal(req:Request):
         if len(secret())<24 or not hmac.compare_digest(secret(),req.headers.get('X-Lead-Forward-Secret','')):
