@@ -45,9 +45,9 @@ def assess(doc, geo, plan, state):
         flags.append('Scope needs review')
     if any(len(str(plan.get(k,'')))>limit for k,limit in [('summary',390),('plan',560),('assumptions',390)]):
         flags.append('Review long scope before sending')
-    if not doc.get('address') or not geo.get('verified') or not geo.get('aerial'):
+    if not doc.get('address') or not geo.get('verified') or not geo.get('aerial') or len(geo.get('boundary') or [])<3:
         flags.append('Verify parcel, street and elevation')
-    if not re.search('single.family',doc.get('property_type',''),re.I):
+    if not re.search('single.family',doc.get('property_type') or '',re.I):
         flags.append('Confirm property type')
     if not doc.get('issues') or not doc.get('water_location'):
         flags.append('Missing assessment answers')
@@ -113,7 +113,7 @@ def pdf(job):
         put(48,y,title,13,teal,True);y=para(y-21,plan.get(key,''),n)-14
     para(104,'This preliminary budget is based on submitted information. It is not a contract or engineering design. Final scope and pricing require on-site verification.',3)
     start('Property overview')
-    if geo.get('aerial'):
+    if geo.get('aerial') and len(geo.get('boundary') or [])>=3:
         x,y,w,h=46,331,520,292
         c.drawImage(ImageReader(io.BytesIO(base64.b64decode(geo['aerial']))),x,y,w,h)
         path=c.beginPath()
