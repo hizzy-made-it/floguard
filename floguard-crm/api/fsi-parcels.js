@@ -676,7 +676,11 @@ async function leadScores(body,res) {
     const terms=filters;
     for(const s of sites){
       const number=s.street.match(/^\d+[A-Z]? /)?.[0];
-      if(number && !s.id) terms.push('address.like."'+number+'*"');
+      if(number && !s.id){
+        // Use the cheap house-number prefix before comparing street text.
+        const stem=s.street.slice(number.length).replace(/^[NSEW] /,'').match(/^[A-Z0-9-]+/)?.[0];
+        if(stem) terms.push('and(address.like."'+number+'*",address.ilike."*'+stem+'*")');
+      }
     }
     const rows=terms.length ? await restGet('parcel_risk',
       'select=parcel_id,address,city,zip,must_have_score,fsi_live,fsi_static,fema_zone,hsg&limit=900&or='+
