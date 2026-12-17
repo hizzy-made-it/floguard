@@ -83,8 +83,9 @@ async def poll(flow,provider):
     gmail=provider=='gmail'
     prefix='GOOGLE_' if gmail else 'MS_'
     env=lambda s:os.getenv(prefix+s,'')
-    if not os.getenv('RESEND_API_KEY') or not all(env(x) for x in ('CLIENT_ID','CLIENT_SECRET','REFRESH_TOKEN')):return
+    if not os.getenv('RESEND_API_KEY') or not all(env(x) for x in ('CLIENT_ID','CLIENT_SECRET')):return
     start=await flow.db.flow_sync.find_one({'_id':provider}) or {}
+    if not (start.get('refresh') or env('REFRESH_TOKEN')):return
     if 'cursor' not in start:
         await flow.db.flow_sync.update_one({'_id':provider},{'$set':{'cursor':int(now())}},upsert=True)
         start=await flow.db.flow_sync.find_one({'_id':provider})
@@ -140,6 +141,7 @@ async def poll(flow,provider):
         await flow.db.flow_events.update_one({'_id':event},{'$set':{'at':now()}},upsert=True)
     await flow.db.flow_sync.update_one({'_id':provider},{'$set':{'cursor':max(cutoff,stop-60)}},upsert=True)
     if not gmail:flow.calendar_token=token['access_token']
+    if not flow.inbox.get(provider):log.info('MAIL_POLL_READY %s',provider)
     flow.inbox[provider]=now()
 
 async def reminders(flow):
