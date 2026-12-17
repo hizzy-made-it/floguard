@@ -292,7 +292,51 @@ function refreshCityFilter(){
  if([...sel.options].some(o=>o.value===cur)) sel.value=cur;
 }
 /** Flood score carried from the map (must-have score, else live FSI), or null. R2. */
+// Cache by site, never by contact. A changed address starts a fresh lookup.
+const siteRanks=new Map();
+const rankQueue=[];
+let ranking=false;
+function siteKey(l){
+ return JSON.stringify({address:l.address||'',city:l.city||'',zip:l.zip||'',parcel_id:l.parcel_id||''});
+}
+function queueRanks(){
+ if(typeof fsiFetch!=='function'||!getToken()) return;
+ for(const l of state){
+  if(!isWorkspaceLead(l)) continue;
+  const key=siteKey(l);
+  if(siteRanks.has(key)) continue;
+  if(!l.parcel_id && !/^\s*\d+[a-z]?\s+\S/i.test(l.address||'')) continue;
+  siteRanks.set(key,{status:'Scoring…'});
+  rankQueue.push(key);
+ }
+ if(!ranking && rankQueue.length) runRanks();
+}
+async function runRanks(){
+ ranking=true;
+ while(rankQueue.length){
+  const keys=rankQueue.splice(0,10);
+  try{
+   const data=await fsiFetch({action:'lead_scores',sites:keys.map(k=>JSON.parse(k))},AbortSignal.timeout(20000));
+   if(data.results?.length!==keys.length) throw Error('Missing scores');
+   keys.forEach((k,i)=>siteRanks.set(k,data.results[i]));
+  }catch{
+   keys.forEach(k=>siteRanks.set(k,{status:'Map offline'}));
+   setTimeout(()=>{for(const k of keys) siteRanks.delete(k); queueRanks();},120000);
+  }
+  // Update only the score cells so background reads never interrupt editing.
+  const byId=new Map(state.map(l=>[String(l.id),l]));
+  document.querySelectorAll('#tbody tr[data-id]').forEach(row=>{
+   const lead=byId.get(row.dataset.id), cell=row.querySelector('.cell-score');
+   if(lead && cell) cell.innerHTML=scoreCellHtml(lead);
+  });
+  if(rankQueue.length) await new Promise(resolve=>setTimeout(resolve,1200));
+ }
+ ranking=false;
+ if(window.FG?.views?.sort?.key==='score' && !document.activeElement?.closest('#tbody')) render();
+}
 function leadFloodScore(l){
+ const rank=siteRanks.get(siteKey(l));
+ if(rank?.score!=null) return rank.score;
  const m=Number(l&&l.must_have_score), f=Number(l&&l.fsi_live);
  if(l&&l.must_have_score!=null&&isFinite(m)) return m;
  if(l&&l.fsi_live!=null&&isFinite(f)) return f;
@@ -300,13 +344,16 @@ function leadFloodScore(l){
 }
 function scoreCellHtml(l){
  const ws=resolveWebsiteScore(l);
- if(!ws){
  const fs=leadFloodScore(l);
+ const rank=siteRanks.get(siteKey(l));
+ if(!ws || fs!=null){
  if(fs!=null){
   const tone=fs>=70?'hot':fs>=45?'g-C':'g-E';
-  return '<span class="wfs-pill '+tone+'" title="Flood score from the map (terrain, soil, zone, rain). A call-list rank, not an inspection.">'+esc(String(Math.round(fs)))+'</span>';
+  const tip=rank?.score!=null?[rank.label+' '+fs+'/100','Parcel '+rank.parcel,rank.zone&&'FEMA '+rank.zone,rank.soil&&'Soil '+rank.soil,'Sales ranking only'].filter(Boolean).join(' · '):'Saved map score';
+  return '<span class="wfs-pill '+tone+'" title="'+esc(tip)+'">'+esc(String(Math.round(fs)))+'</span>';
  }
- return '<span class="wfs-pill none" title="No score yet. Leads added from the flood map carry their flood score; others get a Drainage Need Score after an assessment.">—</span>';
+ const status=rank?.status || (l.address?'Check address':'Add address');
+ return '<span class="wfs-pill none" title="Open the lead to verify the full site address and city">'+esc(status)+'</span>';
  }
  const gaps=(ws.gaps||[]).slice(0,3).join('; ');
  const title=esc('DNS '+ws.total+'/'+ws.grade+(ws.band?(' · '+ws.band):'')+(gaps?(' · '+gaps):''));
@@ -397,6 +444,7 @@ function render(){
  const tb=document.getElementById('tbody'); tb.innerHTML='';
  let dueCount=0;
  state.forEach(function(l){ normalizeLead(l); if(isWorkspaceLead(l) && leadLists(l).includes('Maintenance') && (isDueThisMonth(l)||isOverdue(l))) dueCount++; });
+ queueRanks();
  const list=visibleLeads();
  const shown=list.length;
  const sel=fg&&FG.views?FG.views.selection:null;
@@ -560,7 +608,8 @@ document.getElementById('addBtn').addEventListener('click',()=>{
  const contact=(prompt('Enter a phone number or email to add this lead.')||'').trim();
  if(!contact) return;
  if(!workspaceEmail(contact) && (!workspacePhone(contact) || /[^+0-9().\s-]/.test(contact))){ alert('Enter a valid phone number or email address.'); return; }
- const lead={id:nextId(),name,city:'',industry:document.getElementById('industry').value||'',list:primary,lists:[primary],list_status:{},phone:workspaceEmail(contact)?'':contact,email:workspaceEmail(contact)?contact:'',website:'',contact:'',status:'New',notes:'',lists_touched:true,stage:'new',created_at:new Date().toISOString()};
+ const address=(prompt('Site address with city and ZIP for map scoring (optional)')||'').trim();
+ const lead={id:nextId(),name,address,city:'',industry:document.getElementById('industry').value||'',list:primary,lists:[primary],list_status:{},phone:workspaceEmail(contact)?'':contact,email:workspaceEmail(contact)?contact:'',website:'',contact:'',status:'New',notes:'',lists_touched:true,stage:'new',created_at:new Date().toISOString()};
  setListStatus(lead, primary, 'New');
  state.unshift(lead);
  saveLeads(); render();

@@ -632,6 +632,60 @@ async function searchParcels(body, res, session) {
   }
 }
 
+// Resolve a small batch against real parcel records only. Never use demo data or
+// select a neighbouring property just because it ranks higher.
+function siteParts(site) {
+  const words = value => String(value || '').toUpperCase().replace(/[.']/g,'').replace(/[^A-Z0-9-]+/g,' ').trim();
+  const parts = String(site.address || '').split(',');
+  const zip = (String(site.zip || '') + ' ' + parts.slice(1).join(' ')).match(/\b\d{5}\b/)?.[0];
+  const city = words(parts[1] || site.city).replace(/\b(?:FL|FLORIDA)(?: \d{5})?$/, '').trim();
+  const aliases = {STREET:'ST',AVENUE:'AVE',DRIVE:'DR',BOULEVARD:'BLVD',ROAD:'RD',LANE:'LN',
+    COURT:'CT',CIRCLE:'CIR',PLACE:'PL',TERRACE:'TER',PARKWAY:'PKWY',HIGHWAY:'HWY',TRAIL:'TRL',
+    NORTH:'N',SOUTH:'S',EAST:'E',WEST:'W'};
+  let street = words(parts[0]).replace(/ (?:FL|FLORIDA)(?: \d{5})?$/, '');
+  const locality = words(site.city);
+  if (locality && street.endsWith(' '+locality)) street=street.slice(0,-locality.length-1);
+  street=street.split(' ').map(w=>aliases[w]||w).join(' ');
+  return {street,city,zip,id:String(site.parcel_id||'').trim()};
+}
+function rankSite(site, rows) {
+  const hits = rows.filter(row=>{
+    if (/^FIXTURE-/i.test(row.parcel_id)) return false;
+    const p=siteParts(row);
+    if (site.id && site.id!==p.id) return false;
+    if (!site.id && (!site.street || site.street!==p.street)) return false;
+    if (site.zip && p.zip && site.zip!==p.zip) return false;
+    if (site.city && p.city && site.city!==p.city && !(site.zip && site.zip===p.zip)) return false;
+    return true;
+  });
+  if (hits.length!==1) return {status:hits.length?'Multiple matches':'Check address'};
+  const row=hits[0];
+  for (const [field,scale,label] of [['must_have_score',1,'Map priority'],['fsi_live',1,'Live FSI'],['fsi_static',100,'Terrain FSI']]) {
+    const value=row[field], score=Number(value)*scale;
+    if (value!=null && String(value).trim() && score>=0 && score<=100)
+      return {score:Math.round(score),label,parcel:row.parcel_id,zone:row.fema_zone,soil:row.hsg};
+  }
+  return {status:'No map data'};
+}
+async function leadScores(body,res) {
+  if (!Array.isArray(body.sites) || !body.sites.length || body.sites.length>10)
+    return json(res,400,{error:'Expected 1 to 10 sites'});
+  const sites=body.sites.map(s=>siteParts(s||{}));
+  const filters=sites.map(({street,id})=>{
+    if (/^[A-Za-z0-9-]{1,40}$/.test(id)) return 'parcel_id.eq.'+id;
+    const m=street.match(/^(\d+[A-Z]?) (?:[NSEW] )?([A-Z0-9-]{1,30})/);
+    return m ? 'address.ilike."'+m[1]+' *'+m[2]+'*"' : null;
+  }).filter(Boolean);
+  try {
+    const rows=filters.length ? await restGet('parcel_risk',
+      'select=parcel_id,address,city,zip,must_have_score,fsi_live,fsi_static,fema_zone,hsg&limit=200&or='+
+      encodeURIComponent('('+filters.join(',')+')')) : [];
+    return json(res,200,{results:sites.map(s=>rows.length>=200?{status:'Check address'}:rankSite(s,rows))});
+  } catch {
+    return json(res,503,{error:'Parcel scores temporarily unavailable'});
+  }
+}
+
 export default async function handler(req, res) {
   setCors(req, res);
   if (req.method === 'OPTIONS') {
@@ -668,6 +722,7 @@ export default async function handler(req, res) {
         ? DEFAULT_MUST_LIMIT
         : DEFAULT_LIMIT;
 
+  if (action === 'lead_scores') return leadScores(body,res);
   if (action === 'claims_layer') return claimsLayer(body, res);
   if (action === 'claims_events') return claimsEvents(body, res);
   if (action === 'parcel_geom') return parcelGeom(body, res);
