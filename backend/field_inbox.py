@@ -10,8 +10,26 @@ SMS='FloGuard: Thanks for reaching out. Please share your drainage issue and pho
 INVITE='Thanks for reaching out to FloGuard. Please complete our short assessment and add photos of the affected areas. We will use those details to prepare a preliminary estimate.\n\n'+FORM+'\n\nHeath | FloGuard\n(386) 259-0023'
 STOP=re.compile(r'\b(stop|unsubscribe|cancel|opt out|remove me|do not contact|not interested|stopall|quit)\b',re.I)
 SERVICE=re.compile(r'drainage|french drain|standing water|sump pump|flooding|water intrusion|floguard',re.I)
+def sms_enabled():
+    return os.getenv('FG_SMS_ENABLED')=='1' and all(os.getenv(k,'').strip() for k in
+        ('TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_FROM_NUMBER'))
+
+def invitation_target(contact,state):
+    msg=contact.get('message') or ''
+    if re.search(r'\b(only text|text only|call only|no e-?mail|do not e-?mail|don.t e-?mail)\b',msg,re.I):
+        return ''
+    target=address(state.get('email'))
+    if not re.fullmatch(r'[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+',target):
+        return ''
+    if contact['channel']=='email':
+        return target if target==address(contact.get('email')) else ''
+    phone=digits(contact.get('phone'))
+    return target if len(phone)==10 and phone==digits(state.get('phone')) else ''
+
 def voice(subject,sender):
-    if parseaddr(sender)[1].lower().split('@')[-1] not in ('voice.google.com','txt.voice.google.com','google.com'):return None
+    sender=parseaddr(sender)[1].lower()
+    if sender!='voice-noreply@google.com' and not sender.endswith(('@voice.google.com','@txt.voice.google.com')):return None
+    if not re.match(r'^(?:new |missed )?(?:voicemail|call|text message) from\b',subject,re.I):return None
     match=re.search(r'(?:\+?1[ .-]*)?\(?([2-9]\d{2})\)?[ .-]*(\d{3})[ .-]*(\d{4})',subject)
     if not match:return None
     return {'phone':''.join(match.groups()),'channel':'text' if 'text message' in subject.lower() else 'call'}
@@ -29,21 +47,21 @@ async def inbound(flow,event,contact):
         return
     if active or await flow.db.flow_blocks.find_one({'_id':{'$in':ids}}):return
     prior=await store.find_one({'keys':{'$in':ids},'created':{'$gt':now()-DAY}})
-    if prior and not (prior.get('status')=='callback' and contact['channel']=='sms'):
+    retry=prior and not prior.get('sms') and prior['_id']==event and prior.get('status')=='reserved' and not prior.get('closed')
+    if prior and not retry and not (prior.get('status')=='callback' and contact['channel']=='sms' and sms_enabled()):
         if prior['_id']!=event:await store.update_one({'_id':prior['_id']},{'$set':{'closed':True}})
         return
     lead=await crm('inquiry',contact=contact,message_id=event)
     state=await crm('state',lead_id=lead['id'])
     if blocked(state) or state.get('form_at'):return
     channel=contact['channel']
-    target=contact.get('email') or ''
-    # A missed call or a Voice notification cannot consent to texts from another number.
-    allow_sms=(channel=='sms' and not state.get('phone_dnc'))
-    if not allow_sms and not target and channel in ('call','text') and not re.search(r'only text|no email',msg,re.I):
-        target=state.get('email','')
+    allow_sms=channel=='sms' and sms_enabled() and not state.get('phone_dnc')
+    target=invitation_target(contact,state)
     if target and await flow.db.flow_blocks.find_one({'_id':'e:'+key(address(target))}):return
     status='callback'
-    if not (await store.update_one({'_id':event},{'$setOnInsert':{'keys':list(set(ids+contact_keys({'email':target}))),'created':now(),'lead':lead['id'],'status':'reserved','contact':contact}},upsert=True)).upserted_id:return
+    if retry:
+        if prior.get('lead')!=lead['id'] or prior.get('target')!=target or prior.get('sms')!=allow_sms:return
+    elif not (await store.update_one({'_id':event},{'$setOnInsert':{'keys':list(set(ids+contact_keys({'email':target}))),'created':now(),'lead':lead['id'],'status':'reserved','target':target,'sms':allow_sms,'contact':contact}},upsert=True)).upserted_id:return
     if allow_sms:
         await send_sms(contact['phone'],SMS)
         status='sms'
@@ -51,10 +69,11 @@ async def inbound(flow,event,contact):
         await flow.send(target,'Your FloGuard assessment form',INVITE,event)
         status='email'
     else:
-        await flow.send(flow.reply,'FloGuard callback needed','A new inquiry needs a callback. Review the CRM before responding. Phone: '+contact.get('phone',''),event+'-owner')
+        await flow.send(flow.reply,'FloGuard callback needed','A new inquiry needs a callback. Review the CRM before responding. Contact: '+(contact.get('phone') or contact.get('email') or ''),event+'-owner')
     await store.update_one({'_id':event},{'$set':{'status':status,'target':target,'remind':now()+DAY}})
 
 async def send_sms(phone,body):
+    if not sms_enabled():raise RuntimeError('SMS disabled')
     sid=os.environ['TWILIO_ACCOUNT_SID']
     return await http('POST','https://api.twilio.com/2010-04-01/Accounts/'+sid+'/Messages.json',
         auth=(sid,os.environ['TWILIO_AUTH_TOKEN']),
@@ -64,9 +83,12 @@ async def poll(flow,provider):
     gmail=provider=='gmail'
     prefix='GOOGLE_' if gmail else 'MS_'
     env=lambda s:os.getenv(prefix+s,'')
-    if not all(env(x) for x in ('CLIENT_ID','CLIENT_SECRET','REFRESH_TOKEN')):return
+    if not os.getenv('RESEND_API_KEY') or not all(env(x) for x in ('CLIENT_ID','CLIENT_SECRET','REFRESH_TOKEN')):return
     start=await flow.db.flow_sync.find_one({'_id':provider}) or {}
-    cutoff=start.get('cursor',int(now()))
+    if 'cursor' not in start:
+        await flow.db.flow_sync.update_one({'_id':provider},{'$set':{'cursor':int(now())}},upsert=True)
+        start=await flow.db.flow_sync.find_one({'_id':provider})
+    cutoff=start['cursor']
     token_url='https://oauth2.googleapis.com/token' if gmail else 'https://login.microsoftonline.com/'+(env('TENANT_ID') or 'common')+'/oauth2/v2.0/token'
     token=await http('POST',token_url,data={'client_id':env('CLIENT_ID'),'client_secret':env('CLIENT_SECRET'),
         'refresh_token':start.get('refresh') or env('REFRESH_TOKEN'),'grant_type':'refresh_token'})
@@ -87,7 +109,9 @@ async def poll(flow,provider):
                 item=await http('GET',base+'/'+m['id'],headers=headers,params={'format':'full'})
                 h={x['name'].lower():x['value'] for x in item['payload']['headers']}
                 contact=voice(h.get('subject',''),h.get('from',''))
-                if contact:events.append((event,{**contact,'message':item.get('snippet','')[:500]}))
+                if contact:
+                    detail=re.sub(r'^Google Voice\s*','',item.get('snippet',''),flags=re.I)
+                    events.append((event,{**contact,'message':detail.split('YOUR ACCOUNT')[0][:500]}))
             if not data.get('nextPageToken'):break
             params['pageToken']=data['nextPageToken']
     else:
@@ -105,6 +129,7 @@ async def poll(flow,provider):
                 if not sender or sender==address(flow.reply) or re.search(r'noreply|no-reply|mailer-daemon|@(hdconnex|floguardfl)\.com$',sender):continue
                 if headers_in.get('auto-submitted','no')!='no' or 'list-unsubscribe' in headers_in:continue
                 known=await flow.db.form_requests.find_one({'keys':'e:'+key(sender)}) or await flow.jobs.find_one({'keys':'e:'+key(sender)})
+                if not known and re.match(r'^\s*(re|fw|fwd):',subj,re.I):continue
                 if not known and (not SERVICE.search(subj+' '+detail) or not re.search(r'floguard|french drain|sump pump|drainage (?:estimate|problem|system|assessment)',subj+' '+detail,re.I) or not re.search(r'\b(estimate|quote|need|help|assessment|request|visit|looking for)\b',subj+' '+detail,re.I)):continue
                 events.append((key('ms:'+m['id']),{'email':sender,'name':m['from']['emailAddress'].get('name') or sender,'message':detail,'channel':'email'}))
             url=data.get('@odata.nextLink')
@@ -122,6 +147,6 @@ async def reminders(flow):
     row=await flow.db.form_requests.find_one({'closed':{'$ne':True},'status':'email','remind':{'$lte':now()},'created':{'$gt':now()-2*DAY}})
     if row:
         state=await crm('state',lead_id=row['lead'])
-        if not await flow.db.flow_blocks.find_one({'_id':{'$in':row['keys']}}) and not blocked(state) and not state.get('form_at') and not await flow.jobs.find_one({'keys':{'$in':row['keys']}}):
+        if address(row['target'])==address(state.get('email')) and not await flow.db.flow_blocks.find_one({'_id':{'$in':row['keys']}}) and not blocked(state) and not state.get('form_at') and not await flow.jobs.find_one({'keys':{'$in':row['keys']}}):
             await flow.send(row['target'],'A reminder about your FloGuard assessment',INVITE,row['_id']+'-reminder')
         await flow.db.form_requests.update_one({'_id':row['_id']},{'$set':{'closed':True}})
