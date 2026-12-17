@@ -71,9 +71,13 @@ function scoreVal(l){ const ws=resolveWebsiteScore(l); if(ws) return Number(ws.t
 function phoneRank(l){ const p=FG.phone.best(l); if(p){ const s=FG.phone.state(p,l); return s.scrub==='scrubbed'?0:1; } return FG.phone.list(l).length?2:3; }
 function dueVal(l){ const t=FG.tasks.of(l); return t?String(t.due_at):'9999'; }
 V.sortLeads=function(list){
- const k=V.sort.key; if(!k) return list;
+ const k=V.sort.key || 'added';
  const d=V.sort.dir===-1?-1:1;
  const key={
+  added:function(l){
+   const timestamp=Date.parse(l.created_at);
+   return Number.isFinite(timestamp) ? -timestamp : Infinity;
+  },
   name:function(l){ return String(l.name||'').toLowerCase(); },
   score:function(l){ return -scoreVal(l); },
   phone:phoneRank,
