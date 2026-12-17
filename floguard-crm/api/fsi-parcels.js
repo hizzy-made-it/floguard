@@ -671,21 +671,27 @@ async function leadScores(body,res) {
   if (!Array.isArray(body.sites) || !body.sites.length || body.sites.length>10)
     return json(res,400,{error:'Expected 1 to 10 sites'});
   const sites=body.sites.map(s=>siteParts(s||{}));
-  const filters=sites.filter(s=>/^[A-Za-z0-9-]{1,40}$/.test(s.id)).map(s=>'parcel_id.eq.'+s.id);
-  try {
-    const terms=filters;
-    for(const s of sites){
+  async function resolve(group){
+    const terms=group.filter(s=>/^[A-Za-z0-9-]{1,40}$/.test(s.id)).map(s=>'parcel_id.eq.'+s.id);
+    for(const s of group){
       const number=s.street.match(/^\d+[A-Z]? /)?.[0];
-      if(number && !s.id){
-        // Use the cheap house-number prefix before comparing street text.
-        const stem=s.street.slice(number.length).replace(/^[NSEW] /,'').match(/^[A-Z0-9-]+/)?.[0];
-        if(stem) terms.push('and(address.like."'+number+'*",address.ilike."*'+stem+'*")');
-      }
+      if(number && !s.id) terms.push('address.like."'+number+'*"');
     }
-    const rows=terms.length ? await restGet('parcel_risk',
-      'select=parcel_id,address,city,zip,must_have_score,fsi_live,fsi_static,fema_zone,hsg&limit=900&or='+
-      encodeURIComponent('('+terms.join(',')+')')) : [];
-    return json(res,200,{results:sites.map(s=>rows.length>=900?{status:'Check address'}:rankSite(s,rows))});
+    try{
+      const rows=terms.length ? await restGet('parcel_risk',
+        'select=parcel_id,address,city,zip,must_have_score,fsi_live,fsi_static,fema_zone,hsg&limit=900&or='+
+        encodeURIComponent('('+terms.join(',')+')')) : [];
+      if(rows.length<900) return group.map(s=>rankSite(s,rows));
+      if(group.length===1) return [{status:'Check address'}];
+    }catch(error){
+      if(group.length===1) throw error;
+    }
+    return (await Promise.all(group.map(s=>resolve([s])))).flat();
+  }
+  try {
+    const results=[];
+    for(let i=0;i<sites.length;i+=2) results.push(...await resolve(sites.slice(i,i+2)));
+    return json(res,200,{results});
   } catch {
     return json(res,503,{error:'Parcel scores temporarily unavailable'});
   }
