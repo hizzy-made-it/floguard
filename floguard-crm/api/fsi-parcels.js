@@ -671,16 +671,17 @@ async function leadScores(body,res) {
   if (!Array.isArray(body.sites) || !body.sites.length || body.sites.length>10)
     return json(res,400,{error:'Expected 1 to 10 sites'});
   const sites=body.sites.map(s=>siteParts(s||{}));
-  const filters=sites.map(({street,id})=>{
-    if (/^[A-Za-z0-9-]{1,40}$/.test(id)) return 'parcel_id.eq.'+id;
-    const m=street.match(/^(\d+[A-Z]?) (?:[NSEW] )?([A-Z0-9-]{1,30})/);
-    return m ? 'address.ilike."'+m[1]+' *'+m[2]+'*"' : null;
-  }).filter(Boolean);
+  const filters=sites.filter(s=>/^[A-Za-z0-9-]{1,40}$/.test(s.id)).map(s=>'parcel_id.eq.'+s.id);
   try {
-    const rows=filters.length ? await restGet('parcel_risk',
-      'select=parcel_id,address,city,zip,must_have_score,fsi_live,fsi_static,fema_zone,hsg&limit=200&or='+
-      encodeURIComponent('('+filters.join(',')+')')) : [];
-    return json(res,200,{results:sites.map(s=>rows.length>=200?{status:'Check address'}:rankSite(s,rows))});
+    const prefixes=sites.map(s=>s.street.match(/^\d+[A-Z]? (?:[NSEW] )?[A-Z0-9-]{1,25}/)?.[0]).filter(Boolean)
+      .map(p=>p.replace(/ ([NSEW]) /,' $1[A-Z]{0,5} '));
+    // One anchored house-number expression avoids N case-insensitive scans per row.
+    const terms=filters;
+    if(prefixes.length) terms.push('address.imatch."^('+prefixes.join('|')+')"');
+    const rows=terms.length ? await restGet('parcel_risk',
+      'select=parcel_id,address,city,zip,must_have_score,fsi_live,fsi_static,fema_zone,hsg&limit=900&or='+
+      encodeURIComponent('('+terms.join(',')+')')) : [];
+    return json(res,200,{results:sites.map(s=>rows.length>=900?{status:'Check address'}:rankSite(s,rows))});
   } catch {
     return json(res,503,{error:'Parcel scores temporarily unavailable'});
   }
