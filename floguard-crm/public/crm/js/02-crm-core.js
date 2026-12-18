@@ -527,6 +527,7 @@ function paintProfileForm(l){
  renderProfileTimeline(l);
  // Leads workspace: pipeline, phone chips, extension actions (18d-leads-drawer.js)
  if(window.FG&&FG.drawer){ try{ FG.drawer.paint(l); }catch(e){ console.error(e); } }
+ window.FG?.estimateFiles?.show(l);
 }
 /** Pull latest server enrichment for one lead (phone/email/notes/DNS) into state. */
 async function refreshLeadEnrichmentFromServer(l){
@@ -581,6 +582,7 @@ function renderProfileTimeline(l){
 }
 function closeProfile(){
  profileLeadId=null;
+ window.FG?.estimateFiles?.clear();
  const bg=document.getElementById('profileDrawer');
  if(bg){ bg.classList.remove('open'); bg.setAttribute('aria-hidden','true'); }
 }

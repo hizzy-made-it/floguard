@@ -11,6 +11,7 @@
  *   docs/handoff/G.md): estimate_catalog | estimate_create | estimate_update | estimate_list |
  *   estimate_get | estimate_send | estimate_void | job_create_from_estimate | job_update |
  *   invoice_mark | jobs_list
+ * Private PDFs (Postgres leads + Storage): estimate_files_list | estimate_files_upload | estimate_files_read.
  *   and `list` with since / cursor / limit.
  *
  * Auth (either):
@@ -35,6 +36,7 @@ import {
 import { LeadsError } from '../server/lib/academy-pg.js';
 import { applyPlanToStoreLeads, planUpsert } from '../server/lib/leads-core.js';
 import { ESTIMATE_ACTIONS, runEstimateAction } from '../server/lib/estimates.js';
+import { FILE_ACTIONS, runEstimateFileAction } from '../server/lib/estimate-files.js';
 import { setCors, json, parseBody, rateLimit, clientIp } from '../server/lib/http.js';
 
 export const config = { maxDuration: 30 };
@@ -132,7 +134,7 @@ export default async function handler(req, res) {
     const pipe = await getLeadsPipeline();
     const wantsPaging = !!(body.since || body.cursor || body.limit);
 
-    if (PIPELINE_ACTIONS.has(action) || ESTIMATE_ACTION_SET.has(action) || (action === 'list' && wantsPaging)) {
+    if (PIPELINE_ACTIONS.has(action) || ESTIMATE_ACTION_SET.has(action) || FILE_ACTIONS.has(action) || (action === 'list' && wantsPaging)) {
       if (!pipe) {
         return json(res, 501, {
           error: 'postgres_backend_required',
@@ -318,6 +320,11 @@ export default async function handler(req, res) {
     if (action === 'funnel') {
       const r = await pipe.pgFunnel();
       return json(res, 200, { ok: true, ...r, as_of: new Date().toISOString() });
+    }
+
+    if (FILE_ACTIONS.has(action)) {
+      const r = await runEstimateFileAction(action, body, { session, viaSecret });
+      return json(res, 200, { ok: true, ...r });
     }
 
     if (ESTIMATE_ACTION_SET.has(action)) {

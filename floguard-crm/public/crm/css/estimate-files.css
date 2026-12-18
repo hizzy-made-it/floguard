@@ -1,0 +1,24 @@
+/* Lead profile: private PDF versions. Keep the proposal editor separate. */
+.estimate-files [hidden]{display:none!important}
+.estimate-files .ef-heading,.estimate-files .ef-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.estimate-files .ef-heading{justify-content:space-between}
+.drawer .estimate-files .ef-heading h3{display:flex;align-items:center;gap:8px;margin:0}
+.estimate-files .ef-actions{margin-top:10px}
+.estimate-files .ef-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.estimate-files .ef-prices input{margin-top:4px;font-variant-numeric:tabular-nums}
+.estimate-files fieldset,.estimate-files article{margin:10px 0 0;padding:12px;min-width:0;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2)}
+.estimate-files input{max-width:100%;min-width:0;box-sizing:border-box}
+.estimate-files input[type=file]{font-size:var(--fs-13);color:var(--text-2);padding:4px 0}
+.estimate-files input::file-selector-button{color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px;margin-right:8px;cursor:pointer}
+.estimate-files article{overflow-wrap:anywhere}
+.estimate-files .ef-title{font-weight:620;font-size:var(--fs-14)}
+.estimate-files .ef-date,.estimate-files #efStatus,.estimate-files summary{font-size:var(--fs-12);color:var(--text-2);line-height:1.5}
+.estimate-files #efStatus:not(:empty){margin:6px 0}
+.estimate-files #efStatus.ef-error{color:var(--danger)}
+.estimate-files .ef-price{margin-top:6px;font-size:var(--fs-13);font-variant-numeric:tabular-nums}
+.estimate-files summary{cursor:pointer;padding:10px 0 2px;font-weight:560}
+@media(max-width:640px){
+ .estimate-files .btn,.estimate-files input,.estimate-files input::file-selector-button{min-height:44px}
+ .estimate-files .ef-actions .btn{flex:1 1 auto;justify-content:center}
+ .estimate-files summary{padding:14px 0}
+}

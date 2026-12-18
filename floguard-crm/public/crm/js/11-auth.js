@@ -4,7 +4,22 @@ let authMode='login';
 let currentUser=null;
 function getToken(){ try{return (JSON.parse(localStorage.getItem(AUTHKEY))||{}).token||'';}catch(e){return '';} }
 function getAuth(){ try{return JSON.parse(localStorage.getItem(AUTHKEY))||null;}catch(e){return null;} }
-function setAuth(data){ if(!data) localStorage.removeItem(AUTHKEY); else localStorage.setItem(AUTHKEY,JSON.stringify(data)); }
+// Never carry an open lead or its private PDF form across sessions. The
+// storage event only fires in other tabs, so handle local changes here too.
+function setAuth(data){
+ if(!data || data.token!==getToken()) closeProfile();
+ if(!data) localStorage.removeItem(AUTHKEY); else localStorage.setItem(AUTHKEY,JSON.stringify(data));
+}
+window.addEventListener('storage',event=>{
+ if(event.storageArea!==localStorage) return;
+ if(event.key===null) return closeProfile();
+ if(event.key!==AUTHKEY) return;
+ try{
+  const next=JSON.parse(event.newValue)?.token;
+  if(next && next===JSON.parse(event.oldValue)?.token) return;
+ }catch(e){ /* An invalid session also invalidates the open lead. */ }
+ closeProfile();
+});
 function showApp(user){
  currentUser=user;
  document.getElementById('loginGate').classList.add('hidden');

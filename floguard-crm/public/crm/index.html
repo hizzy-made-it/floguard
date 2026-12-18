@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/leads-next.css?v=e8f118a86f">
 <link rel="stylesheet" href="css/map-next.css?v=7b090498c5">
 <link rel="stylesheet" href="css/estimates.css?v=e5959930ec">
+<link rel="stylesheet" href="css/estimate-files.css?v=dc1d94bf03">
 <!-- MapLibre (vendor/maplibre-gl.js + .css) is loaded by js/16-fsi-map.js on first map open. -->
 <meta name="fg-maplibre" content="45a9b07a91">
 </head>
@@ -729,6 +730,36 @@
  <div class="actbar" id="pfActBar"></div>
  <div class="ext-actions" id="pfExtActions" hidden></div>
  </div>
+ <section class="sec estimate-files" id="pfEstimateFiles" aria-labelledby="efHeading">
+ <div class="ef-heading">
+ <h3 id="efHeading">Estimates <span class="badge" id="efCount" hidden></span></h3>
+ <button type="button" class="btn btn--sm" id="efAdd" aria-expanded="false" aria-controls="efForm" disabled><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Upload PDF</button>
+ </div>
+ <form id="efForm" hidden>
+ <fieldset>
+ <legend class="sr-only">Add a private estimate PDF</legend>
+ <p class="hint">Only CRM staff can access these files. Uploading saves a new version without contacting the customer.</p>
+ <label for="efFile">PDF up to 3 MB</label>
+ <input type="file" id="efFile" accept=".pdf,application/pdf" required>
+ <label for="efTitle">Estimate title</label>
+ <input id="efTitle" type="text" required maxlength="120" autocomplete="off" placeholder="Yard drainage plan">
+ <label for="efDate">Estimate date</label>
+ <input id="efDate" type="date" required>
+ <div class="ef-prices">
+ <label>First step ($)<input id="efFirst" type="number" required inputmode="decimal" min="0" max="99999999.99" step="0.01"></label>
+ <label>Full total ($)<input id="efFull" type="number" inputmode="decimal" min="0" max="99999999.99" step="0.01" aria-describedby="efTotalHint"></label>
+ </div>
+ <p id="efTotalHint" class="hint">The full total includes the first step. Leave it blank for an assessment only.</p>
+ <div class="ef-actions">
+ <button type="submit" class="btn btn--sm p">Save PDF</button>
+ <button type="button" class="btn btn--sm" id="efCancel">Cancel</button>
+ </div>
+ </fieldset>
+ </form>
+ <div id="efStatus" role="status" aria-live="polite"></div>
+ <button id="efRetry" type="button" class="btn btn--sm" hidden>Reload files</button>
+ <div id="efHistory"></div>
+ </section>
  <div class="sec sec-pipeline" id="pfPipeline">
  <h3>Pipeline</h3>
  <div class="pl-row">
@@ -885,7 +916,7 @@
 </div>
 
 <script src="js/01-data.js?v=c4b32b4141"></script>
-<script src="js/02-crm-core.js?v=3dbe382a56"></script>
+<script src="js/02-crm-core.js?v=a0688681ba"></script>
 <script src="js/03-ai-prompts.js?v=d3a8932dc7"></script>
 <script src="js/04-state.js?v=6394045867"></script>
 <script src="js/05-nav.js?v=9260a5b3a3"></script>
@@ -894,7 +925,7 @@
 <script src="js/08-roleplay.js?v=fe2cb3c5b5"></script>
 <script src="js/09-review.js?v=a321b45871"></script>
 <script src="js/10-settings.js?v=fd3bc888d3"></script>
-<script src="js/11-auth.js?v=d43bd2a771"></script>
+<script src="js/11-auth.js?v=213135d0c8"></script>
 <script src="js/12-admin.js?v=d1411e40c4"></script>
 <script src="js/13-boot.js?v=e7d4fb22af"></script>
 <script src="js/14-drafts.js?v=968506369e"></script>
@@ -909,6 +940,7 @@
 <script src="js/19-map-next.js?v=3f2039546b"></script>
 <script src="js/22-preliminary.js?v=c564b4676f"></script>
 <script src="js/20-estimates.js?v=e3c4228f76"></script>
+<script src="js/23-estimate-files.js?v=a6112537d2"></script>
 <script src="js/21-push.js?v=4363dfb075"></script>
 </div><!-- /appRoot -->
 </body>
