@@ -199,6 +199,10 @@ class Flow:
 
     async def track(self,j,manual=False):
         # A failed lookup may never transition back to delivery or price approval.
+        if not manual and os.getenv('RESEND_WEBHOOK_SECRET') and not os.getenv('RESEND_TRACKING_API_KEY'):
+            age=now()-j['sent']
+            return await self.set(j,'done' if age>DAY else 'track',900,
+                                  status='Sent • delivery unconfirmed',tracking='No signed receipt' if age>DAY else 'Awaiting signed receipt')
         patch={}
         status='unknown'
         try:
@@ -216,7 +220,7 @@ class Flow:
             tracking='Receipt temporarily unavailable'
             log.warning('FG_TRACK_ERROR type=%s',type(exc).__name__)
         patch.update(tracking=tracking,dirty=True,checked_at=now())
-        query={'_id':j['_id'],'mail':j['mail'],'step':j['step'],'delivered':{'$exists':False}}
+        query={'_id':j['_id'],'mail':j['mail'],'step':j['step'],'delivered':{'$exists':False},'status':j['status']}
         if status in ('bounced','complained','failed','suppressed','canceled'):
             patch.update(step='done',status='Delivery failed',stop=True)
         elif status in ('delivered','opened','clicked'):
@@ -230,6 +234,7 @@ class Flow:
             delay=min(3600,60*2**min(count,6))
             patch.update(track_attempt=count,due=now()+delay,status='Sent • delivery unconfirmed')
             if now()-j['sent']>DAY:patch.update(step='done')
+        if patch.get('step')=='follow':query.update(stop={'$ne':True},superseded={'$ne':True})
         result=await self.jobs.update_one(query,{'$set':patch})
         if result.matched_count and patch.get('status')=='Delivery failed':await self.block(j['keys'])
         return tracking

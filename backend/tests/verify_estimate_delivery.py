@@ -22,7 +22,7 @@ async def run():
     db=NS(prelim_jobs=AsyncMock())
     flow=f.Flow(db,None,'from','reply')
     flow.block=AsyncMock()
-    job={'_id':'a','mail':'abc','step':'track','sent':f.now(),'keys':[]}
+    job={'status':'Submitted','_id':'a','mail':'abc','step':'track','sent':f.now(),'keys':[]}
     for result,expected in [(f.ProviderError(403),'track'),(f.ProviderError(429),'track'),({'id':'abc','last_event':'delivered'},'follow'),({'id':'abc','last_event':'bounced'},'done'),({'id':'different','last_event':'delivered'},'track')]:
         f.http=AsyncMock(side_effect=[result])
         await flow.track(job)
@@ -34,3 +34,39 @@ async def run():
     assert 'step' not in patch and 'delivered' in patch
 asyncio.run(run())
 print('Price-only, risk holds, receipt errors and pause checks passed')
+async def webhook_check():
+    import base64,hmac,hashlib,json
+    from fastapi import HTTPException
+    import field_routes as r
+    flow=NS(jobs=AsyncMock(),block=AsyncMock())
+    fn=next(route.endpoint for route in r.routes(flow).routes if route.path.endswith('/resend'))
+    secret=os.urandom(32)
+    os.environ['RESEND_WEBHOOK_SECRET']='whsec_'+base64.b64encode(secret).decode()
+    mid='00000000-0000-4000-8000-000000000000'
+    def request(kind,offset=0):
+        raw=json.dumps({'type':kind,'data':{'email_id':mid}}).encode()
+        stamp=str(int(f.now())+offset)
+        mac=hmac.new(secret,('event.'+stamp+'.').encode()+raw,hashlib.sha256).digest()
+        return NS(headers={'svix-timestamp':stamp,'svix-id':'event','svix-signature':'v1,'+base64.b64encode(mac).decode()},body=AsyncMock(return_value=raw))
+    tampered=request('email.delivered')
+    tampered.body.return_value=b'{}'
+    for req in [tampered,request('email.delivered',-500)]:
+        try:await fn(req)
+        except HTTPException as e:assert e.status_code==401
+        else:raise AssertionError('Unverified webhook')
+    flow.jobs.find_one.assert_not_awaited()
+    job=dict(_id='test',status='Submitted',step='track',keys=['test'])
+    flow.jobs.find_one.return_value=job
+    await fn(request('email.delivered'))
+    assert flow.jobs.update_one.await_args.args[1]['$set']['step']=='follow'
+    job.update(delivered=f.now())
+    await fn(request('email.delivered'))
+    flow.jobs.update_one.assert_awaited_once()
+    await fn(request('email.bounced'))
+    flow.block.assert_awaited_once()
+    job.pop('delivered')
+    job.update(step='done',status='Paused',stop=True)
+    await fn(request('email.delivered'))
+    assert 'step' not in flow.jobs.update_one.await_args.args[1]['$set']
+    print('Signed webhook, tamper, stale, replay, bounce and paused receipt checks passed')
+asyncio.run(webhook_check())

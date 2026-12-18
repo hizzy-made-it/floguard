@@ -149,6 +149,58 @@ def routes(flow):
         if not j or not j.get('images'):raise HTTPException(404)
         return Response(base64.b64decode(j['images'][0]),media_type='image/jpeg',headers=NO_CACHE)
 
+    @r.post('/resend',include_in_schema=False)
+    async def resend_event(req:Request):
+        import json
+        signing=os.getenv('RESEND_WEBHOOK_SECRET','').strip()
+        if not signing.startswith('whsec_') or len(signing)<20:
+            raise HTTPException(503,'Webhook not configured')
+        event_id=req.headers.get('svix-id','')
+        stamp=req.headers.get('svix-timestamp','')
+        signatures=req.headers.get('svix-signature','').split()
+        if not event_id or not re.fullmatch('[0-9]{10}',stamp) or abs(now()-int(stamp))>300:
+            raise HTTPException(401)
+        raw=await req.body()
+        if len(raw)>262144:raise HTTPException(413)
+        try:
+            secret_bytes=base64.b64decode(signing[6:],validate=True)
+        except ValueError:
+            raise HTTPException(503,'Invalid webhook configuration') from None
+        payload=(event_id+'.'+stamp+'.').encode()+raw
+        expected=b'v1,'+base64.b64encode(hmac.new(secret_bytes,payload,hashlib.sha256).digest())
+        if not any(hmac.compare_digest(expected,s.encode()) for s in signatures):raise HTTPException(401)
+        try:
+            event=json.loads(raw)
+            data=event['data']
+            mid=data['email_id']
+            kind=event['type']
+        except (ValueError,TypeError,KeyError):
+            raise HTTPException(400) from None
+        if not isinstance(mid,str) or not re.fullmatch('[0-9a-fA-F-]{36}',mid):raise HTTPException(400)
+        failed=kind in ('email.bounced','email.complained','email.failed','email.suppressed')
+        if kind!='email.delivered' and not failed:return {'ok':True}
+        job=await jobs.find_one({'mail':mid},{'_id':1,'step':1,'stop':1,'status':1,'keys':1,'superseded':1,'delivered':1})
+        if not job:
+            # A fast provider may notify before send() has persisted the message ID.
+            if data.get('subject')=='Your FloGuard preliminary drainage estimate' and abs(now()-int(stamp))<120:
+                raise HTTPException(503,'Receipt not linked yet')
+            return {'ok':True}
+        if job.get('status')=='Delivery failed' or (not failed and job.get('delivered')):return {'ok':True}
+        where={'_id':job['_id'],'mail':mid,'step':job['step'],'status':job['status']}
+        patch={'tracking':'Signed event: '+kind,'dirty':True,'checked_at':now()}
+        if failed:
+            patch.update(step='done',stop=True,status='Delivery failed')
+        else:
+            where['delivered']={'$exists':False}
+            patch['delivered']=now()
+            if not job.get('stop') and not job.get('superseded') and job['step']=='track':
+                where.update(stop={'$ne':True},superseded={'$ne':True})
+                patch.update(step='follow',status='Delivered',follow_index=0,due=now()+3600)
+        result=await jobs.update_one(where,{'$set':patch})
+        if not result.matched_count:raise HTTPException(503,'Retry receipt')
+        if failed:await flow.block(job['keys'])
+        return {'ok':True}
+
     @r.post('/twilio')
     async def twilio(req:Request):
         form=dict(await req.form())
@@ -226,6 +278,7 @@ async def run(flow):
         await jobs.create_index([('step',1),('due',1)])
         await jobs.create_index([('lead',1),('created',-1)])
         await jobs.create_index('keys')
+        await jobs.create_index('mail',sparse=True)
     except Exception:
         log.warning('Workflow index setup deferred')
     next_check=0
