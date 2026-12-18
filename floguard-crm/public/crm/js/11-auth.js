@@ -2,7 +2,15 @@
 const AUTHKEY='floguard_desk_auth_v1';
 let authMode='login';
 let currentUser=null;
-function getToken(){ try{return (JSON.parse(localStorage.getItem(AUTHKEY))||{}).token||'';}catch(e){return '';} }
+// Only return to this fixed same-origin view. Never navigate to a caller-supplied URL.
+const returnToEstimates = new URLSearchParams(location.search).get('next') === 'estimates';
+// Keep background CRM sync idle on the sign-in-only path. bootAuth reads the
+// saved account directly, then the dashboard checks its own staff access.
+function getToken(){ return returnToEstimates ? '' : getAuth()?.token || ''; }
+if(returnToEstimates){
+ document.getElementById('authTabs').hidden=true;
+ document.querySelector('#loginGate .login-card .sub').textContent='Sign in with your authorized FloGuard account to view estimates.';
+}
 function getAuth(){ try{return JSON.parse(localStorage.getItem(AUTHKEY))||null;}catch(e){return null;} }
 // Never carry an open lead or its private PDF form across sessions. The
 // storage event only fires in other tabs, so handle local changes here too.
@@ -49,6 +57,7 @@ async function bootAuth(){
  try{
  const me=await authApi('me',{token:saved.token});
  setAuth({token:saved.token,user:me.user});
+ if(returnToEstimates){ location.replace('/crm/estimates/'); return false; }
  showApp(me.user);
  return true;
  }catch(e){ setAuth(null); }
@@ -74,6 +83,7 @@ document.getElementById('authSubmit').addEventListener('click',async ()=>{
  try{
  const data=await authApi(authMode,{username,pin});
  setAuth({token:data.token,user:data.user});
+ if(returnToEstimates){ location.replace('/crm/estimates/'); return; }
  msg.className='login-msg ok';
  msg.textContent=authMode==='register'?'Account created. Welcome!':'Welcome back.';
  showApp(data.user);

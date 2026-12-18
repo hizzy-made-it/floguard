@@ -8,7 +8,7 @@ import { LeadsError, pgResolveLeadRow, resolveOrgId } from './academy-pg.js';
 import { isUuid } from './leads-core.js';
 import { rest, restGet, restHeaders, storageGetBytes, supabaseConfig } from './supabase-rest.js';
 
-export const FILE_ACTIONS = new Set(['estimate_files_upload', 'estimate_files_list', 'estimate_files_read']);
+export const FILE_ACTIONS = new Set(['estimate_files_upload', 'estimate_files_list', 'estimate_files_read', 'estimate_files_dashboard']);
 const MAX_BYTES = 3 * 1024 * 1024;
 const HASH = /^[a-f0-9]{64}$/;
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -143,6 +143,38 @@ async function list(bucket, uid) {
   return { files };
 }
 
+// Only use private index folders as candidates. Restrict to live leads in the
+// current desk before reading any file metadata. Never return lead notes,
+// contacts, object paths or public links, even to an authenticated browser.
+async function dashboard(bucket, offset) {
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new LeadsError(400, 'invalid_offset', 'Invalid dashboard page.');
+  }
+  const limit = 32;
+  const folders = await rest('/storage/v1/object/list/' + encodeURIComponent(bucket), {
+    method: 'POST',
+    body: JSON.stringify({ prefix: 'estimate-index/', limit, offset, sortBy: { column: 'name', order: 'asc' } }),
+  });
+  if (!Array.isArray(folders)) throw unavailable();
+  const ids = new Set(folders.map(f => f.name).filter(isUuid));
+  const result = { estimates: [], next_offset: folders.length < limit ? null : offset + limit };
+  if (!ids.size) return result;
+  const org = await resolveOrgId().catch(() => null);
+  const scope = org ? 'eq.' + encodeURIComponent(org) : 'is.null';
+  const rows = await restGet('leads', 'select=id,name,address,city,zip,org_id,deleted_at&org_id=' + scope +
+    '&deleted_at=is.null&id=in.(' + [...ids].join(',') + ')');
+  const active = rows.filter(r => ids.has(r.id) && !r.deleted_at && (r.org_id ?? null) === org);
+  for (let i = 0; i < active.length; i += 6) {
+    const summaries = await Promise.all(active.slice(i, i + 6).map(async lead => {
+      const { files } = await list(bucket, lead.id);
+      if (!files.length) return null;
+      return { lead_id: lead.id, name: lead.name, address: lead.address, city: lead.city, zip: lead.zip, files };
+    }));
+    result.estimates.push(...summaries.filter(Boolean));
+  }
+  return result;
+}
+
 async function readPdf(bucket, uid, file) {
   const bytes = await storageGetBytes(bucket, fileKey(uid, file));
   if (!bytes || bytes.length > MAX_BYTES || digest(bytes) !== file.id) throw unavailable();
@@ -188,10 +220,12 @@ async function upload(bucket, uid, body) {
 export async function runEstimateFileAction(action, body, { session, viaSecret }) {
   try {
     if (viaSecret !== true) await requireStaff(session);
-    const uid = await activeLead(body.lead_id, session?.org);
+    const isDashboard = action === 'estimate_files_dashboard';
+    const uid = isDashboard ? null : await activeLead(body.lead_id, session?.org);
     const bucket = process.env.ACADEMY_STORAGE_BUCKET || 'floguard-academy';
     const config = await rest('/storage/v1/bucket/' + encodeURIComponent(bucket));
     if (config?.id !== bucket || config.public !== false) throw unavailable();
+    if (isDashboard) return await dashboard(bucket, body.offset ?? 0);
     if (action === 'estimate_files_list') return await list(bucket, uid);
     if (action === 'estimate_files_upload') return await upload(bucket, uid, body);
     if (action !== 'estimate_files_read' || typeof body.id !== 'string' || !HASH.test(body.id)) throw notFound();

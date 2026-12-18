@@ -1,6 +1,14 @@
 {
   "headers": [
     {
+      "source": "/crm/estimates/:path*",
+      "headers": [
+        { "key": "Cache-Control", "value": "private, no-store" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {
@@ -121,6 +129,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/crm/estimates/",
+      "destination": "/crm/estimates/index.html"
+    },
+    {
+      "source": "/crm/estimates",
+      "destination": "/crm/estimates/index.html"
+    },
     {
       "source": "/p/:token/before.png",
       "destination": "/api/leads?lead_page=:token&img=before"

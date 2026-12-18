@@ -22,8 +22,9 @@ globalThis.fetch = async (input, init = {}) => {
   if (path === '/storage/v1/bucket/' + bucket) return Response.json({ id: bucket, public: publicBucket });
   if (path === '/storage/v1/object/list/' + bucket) {
     const { prefix, limit, offset } = JSON.parse(init.body);
-    const data = [...objects.keys()].filter(k => k.startsWith(prefix))
-      .map(k => ({ name: k.slice(prefix.length) }));
+    const names = [...objects.keys()].filter(k => k.startsWith(prefix))
+      .map(k => k.slice(prefix.length).split('/')[0]);
+    const data = [...new Set(names)].sort().map(name => ({ name }));
     return Response.json(data.slice(offset, offset + limit));
   }
   assert.ok(path.startsWith('/storage/v1/object/' + bucket + '/'));
@@ -126,7 +127,7 @@ test('re-checks current role and account identity on every private file request'
     { active: false }, { status: 'suspended' }, { id: 'replacement' },
   ]) {
     fake.tables.desk_users = [{ ...staff, ...change }];
-    for (const action of ['estimate_files_upload', 'estimate_files_list', 'estimate_files_read']) {
+    for (const action of ['estimate_files_upload', 'estimate_files_list', 'estimate_files_read', 'estimate_files_dashboard']) {
       const denied = await call(action);
       assert.equal(denied.statusCode, 403);
       assert.equal(denied.body.error, 'estimate_files_forbidden');
@@ -140,6 +141,54 @@ test('re-checks current role and account identity on every private file request'
     fake.tables.desk_users = [approved];
     assert.equal((await call('estimate_files_list', createSessionToken(approved))).statusCode, 200);
   }
+});
+
+test('staff dashboard returns only linked, active leads and client prices in this desk', async () => {
+  const body = { action: 'estimate_files_dashboard' };
+  assert.equal((await auth(api, body, {secret: ''})).status, 401);
+  assert.equal((await auth(api, {...body, offset: -1})).status, 400);
+  assert.equal((await auth(api, {...body, offset: '0'})).status, 400);
+  assert.deepEqual((await auth(api,body)).body.estimates, []);
+  await upload();
+  await upload({ pdf_base64: pdf('Revision').toString('base64') });
+  const assessment = seedLead(fake, { name:'Second property' });
+  await upload({ lead_id: assessment.id, full_price: null });
+  seedLead(fake, { name:'Unquoted' });
+  const removed = seedLead(fake), foreign = seedLead(fake);
+  for (const l of [removed, foreign]) await upload({lead_id: l.id});
+  fake.tables.leads.find(l => l.id === removed.id).deleted_at = new Date().toISOString();
+  fake.tables.leads.find(l => l.id === foreign.id).org_id = 'foreign';
+  const before = structuredClone(fake.tables);
+  const token = createSessionToken(fake.tables.desk_users[0]);
+  const { req, res } = makeReqRes({ body, token });
+  await api(req, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  assert.equal(res.body.next_offset, null);
+  const hits = res.body.estimates;
+  assert.equal(hits.length, 2);
+  assert.deepEqual(hits.find(l => l.lead_id === lead.id).files, (await list()).body.files);
+  assert.equal(hits.find(l => l.lead_id === assessment.id).files[0].full_price, null);
+  assert.doesNotMatch(JSON.stringify(hits), /internal|notes|secret|storage|object|phone|email|base64|markup|floguard-academy/i);
+  assert.deepEqual(fake.tables, before);
+  publicBucket = true;
+  assert.equal((await auth(api, body)).status, 503);
+});
+
+test('dashboard pages do not drop follow-up entries', async () => {
+  for (let n=0; n<33; n++) {
+    const id = seedLead(fake).id;
+    const hash = 'a'.repeat(64);
+    const data = { id:hash, filename:'Plan.pdf', date:'2026-12-16', title:'Plan', first_price:100,
+      full_price:null, created_at:'2026-12-18T10:33:04-05:00', object:'estimates/2026-12-16/' + id + '/aaaaaaaaaaaa/Plan.pdf' };
+    objects.set('estimate-index/' + id + '/' + hash + '.json', Buffer.from(JSON.stringify(data)));
+  }
+  const action = 'estimate_files_dashboard';
+  const first = (await auth(api, {action})).body;
+  assert.equal(first.next_offset, 32);
+  const last = (await auth(api, {action, offset:first.next_offset})).body;
+  assert.equal(last.next_offset, null);
+  assert.equal(new Set(first.estimates.concat(last.estimates).map(l=>l.lead_id)).size, 33);
 });
 
 test('one lead cannot list or read another lead’s files, even with a valid hash or edited index', async () => {

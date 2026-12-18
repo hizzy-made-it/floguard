@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#142843">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
+  <title>Estimate dashboard | FloGuard</title>
+  <link rel="icon" href="/crm/icons/icon-192.png">
+  <link rel="stylesheet" href="/crm/estimates/view.css?v=a5a4b65105">
+  <script defer src="/crm/estimates/view.js?v=5d7e8df197"></script>
+</head>
+<body>
+  <header>
+    <div class="bar wrap">
+      <a class="brand" href="/crm/"><img src="/crm/logo.png" width="46" height="46" alt=""><span>FloGuard<small>Sales Rev</small></span></a>
+      <nav aria-label="Workspace"><a href="/crm/">Leads</a><a href="/crm/estimates/" aria-current="page">Estimates</a></nav>
+      <span class="staff"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Staff only</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="gate" aria-live="polite">
+      <h1 id="gateTitle">Estimate dashboard</h1>
+      <p id="reason">Checking your FloGuard session…</p>
+      <a class="primary" id="login" href="/crm/?next=estimates" hidden>Sign in with FloGuard</a>
+      <button id="retry" hidden>Try again</button>
+      <noscript>Enable JavaScript to sign in.</noscript>
+    </section>
+    <section id="desk" hidden aria-labelledby="title">
+      <div class="heading">
+        <div><h1 id="title">Estimate dashboard</h1>
+          <p>Full prices include the first step. Optional work is separate.</p>
+        </div>
+        <button id="copy" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2"/></svg>Copy staff link
+        </button>
+      </div>
+      <div id="copyStatus" role="status"></div>
+      <div class="tools">
+        <div class="filters" role="group" aria-label="Filter estimates">
+          <button data-type="all" aria-pressed="true">All <span id="allCount"></span></button>
+          <button data-type="plans" aria-pressed="false">Plans <span id="plansCount"></span></button>
+          <button data-type="assessments" aria-pressed="false">Assessments <span id="assessmentsCount"></span></button>
+        </div>
+        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+          <input id="search" type="search" aria-label="Search by lead, address or estimate" placeholder="Search names, addresses or titles" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <p id="alert" role="alert"></p>
+      <div class="sheet">
+        <div class="row labels" aria-hidden="true"><span>Lead and property</span><span>Estimate</span><span>First step</span><span>Full price</span><span>Document</span></div>
+        <div id="results"></div>
+        <p id="empty" hidden>No estimates match this search.</p>
+        <footer><span id="summary" role="status"></span><span>Internal review only</span></footer>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
