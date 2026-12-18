@@ -31,10 +31,15 @@ def jpeg(data):
         ImageOps.exif_transpose(im).convert('RGB').save(out,'JPEG',quality=78)
         return out.getvalue()
 
+class ProviderError(RuntimeError):
+    def __init__(self,status):
+        self.status=status
+        super().__init__('provider '+str(status))
+
 async def http(method,url,**kw):
     def call():
         r=requests.request(method,url,timeout=kw.pop('timeout',35),allow_redirects=False,**kw)
-        if not 200<=r.status_code<300: raise RuntimeError('provider '+str(r.status_code))
+        if not 200<=r.status_code<300: raise ProviderError(r.status_code)
         return r.json()
     return await asyncio.to_thread(call)
 
@@ -75,19 +80,28 @@ class Flow:
         changes.update(step=step,retry=0,due=now()+delay,dirty=True)
         await self.jobs.update_one({'_id':j['_id'],'step':j['step']},{'$set':changes})
     async def sync(self,j):
-        info={k:j[k] for k in ['status','date','total','flags','delivered','opened','accepted','booking','rate_version'] if k in j}
+        info={k:j[k] for k in ['status','date','total','flags','delivered','opened','accepted','booking','rate_version','sent','tracking','approval_mode','map_source','map_reason'] if k in j}
         info['version']=j['_id']
         await crm('record',lead_id=j['lead'],info=info)
         await self.jobs.update_one({'_id':j['_id'],'status':j['status']},{'$unset':{'dirty':''}})
 
     async def process(self,j):
         d=j['answers']; step=j['step']; v=j['_id']
+        if j.get('mail') and not j.get('superseded') and not j.get('stop') and step in ('deliver','render'):
+            return await self.set(j,'track',status='Sent • checking receipt')
         if j.get('superseded') or j.get('stop'):
             return await self.set(j,'done',status='Superseded' if j.get('superseded') else 'Paused')
         if step=='prepare':
             if await self.jobs.count_documents({'created':{'$gt':now()-DAY},'response':{'$exists':True}})>=int(os.getenv('FG_DAILY_LIMIT','50')):
                 return await self.set(j,'prepare',3600,status='Daily analysis limit')
-            geo=await crm('map',address=d['address'],city=d['location']) if d.get('address') else {'verified':False}
+            try:
+                geo=await crm('map',address=d['address'],city=d['location']) if d.get('address') else {'verified':False}
+            except (RuntimeError,requests.RequestException,ValueError):
+                geo={'verified':False,'reason':'map service unavailable'}
+            attempt=j.get('map_attempt',0)
+            if d.get('address') and not geo.get('verified') and attempt<2 and geo.get('reason')!='parcel mismatch or multipart':
+                return await self.set(j,'prepare',[8,25][attempt],map_attempt=attempt+1,status='Retrying map lookup',map_reason=geo.get('reason'))
+            log.info('FG_MAP verified=%s source=%s samples=%s',bool(geo.get('verified')),geo.get('source','none'),geo.get('samples',0))
             images=[]
             for photo in (d.get('photos') or [])[:3]:
                 ref=str(photo).split('/')[-1]
@@ -97,8 +111,11 @@ class Flow:
                     raw,_=await self.fetch_image(ref)
                     images.append(encode(await asyncio.to_thread(jpeg,raw)))
                 except Exception:continue
-            if geo.get('aerial'):geo['aerial']=encode(jpeg(base64.b64decode(geo['aerial'])))
-            return await self.set(j,'astra',geo=geo,images=images,status='Analyzing')
+            if geo.get('aerial'):
+                try:geo['aerial']=encode(jpeg(base64.b64decode(geo['aerial'])))
+                except (ValueError,OSError,Image.DecompressionBombError):
+                    geo.update(verified=False,aerial=None,reason='invalid aerial')
+            return await self.set(j,'astra',geo=geo,images=images,status='Analyzing',map_source=geo.get('source'),map_reason=geo.get('reason'))
         if step=='astra':
             g=j['geo']
             facts={k:str(d.get(k) or '')[:1500] for k in FIELDS if k not in ['name','address','email','phone','photos','source']}
@@ -122,6 +139,7 @@ class Flow:
             return await self.set(j,'visual',plan=plan,rows=rows,total=total,flags=flags,status='Pricing complete')
         if step=='visual':
             creds=os.getenv('HF_CREDENTIALS')
+            if j.get('plan',{}).get('budget_only'):return await self.set(j,'render',visual='Pricing only, site unverified')
             if not creds or not j.get('images'):
                 return await self.set(j,'render',visual='No image credential or suitable photo')
             headers={'Authorization':'Key '+creds}
@@ -150,7 +168,8 @@ class Flow:
         if step=='render':
             content=await asyncio.to_thread(pdf,j)
             hold=bool(j['flags']) or os.getenv('FG_REVIEW_ALL')=='1'
-            await self.set(j,'review' if hold else 'deliver',pdf=content,status='Review required' if hold else 'PDF saved',notify_owner=hold)
+            mode='Review' if hold else ('Automatic pricing only' if j['plan'].get('budget_only') else 'Automatic verified scope')
+            await self.set(j,'review' if hold else 'deliver',pdf=content,approval_mode=mode,status='Review required' if hold else 'PDF saved',notify_owner=hold)
             await self.jobs.update_one({'_id':v},{'$unset':{'images':'','geo.aerial':'','concept':''}})
             return
         if step=='deliver':
@@ -162,26 +181,58 @@ class Flow:
                 return await self.set(j,'done',status='Opted out',stop=True)
             current=await self.jobs.find_one({'_id':v},{'stop':1,'step':1,'superseded':1})
             if current and (current.get('stop') or current.get('superseded') or current.get('step')!='deliver'):return
-            if not j.get('approved') and os.getenv('FG_REVIEW_ALL')=='1':
+            if not j.get('approved') and (os.getenv('FG_REVIEW_ALL')=='1' or j.get('flags') or
+                    address(state.get('address'))!=address(d.get('address')) or j.get('rate_hash')!=BOOK['sha256']):
                 return await self.set(j,'review',status='Review required',notify_owner=True)
             if not j.get('approved') and await self.jobs.find_one({'lead':j['lead'],'_id':{'$ne':v},'mail':{'$exists':True},'created':{'$gte':now()-DAY}}):
                 return await self.set(j,'review',status='Review required',flags=['Another estimate was recently sent'])
             text=('Thanks for completing your FloGuard assessment. Your preliminary budget is '+money(j['total'])+
                   '. The attached PDF outlines the work and estimated quantities. Final scope and pricing require a free on-site walkthrough.\n\nReview your estimate and request a visit: '+self.link(j))
+            if j.get('plan',{}).get('budget_only'):
+                text='Pricing illustration only. Site and outlet are unverified.\n\n'+text
             mail=await self.send(d['email'],'Your FloGuard preliminary drainage estimate',text,v,j['pdf'])
-            return await self.set(j,'track',60,mail=mail,status='Submitted to email provider',sent=now())
+            return await self.set(j,'track',60,mail=mail,status='Submitted to email provider',tracking='Accepted by Resend',sent=now())
         if step=='track':
-            r=await http('GET','https://api.resend.com/emails/'+j['mail'],headers=self.email_headers())
-            status=r.get('last_event','')
-            if status in ['bounced','complained','failed','suppressed','canceled']:
-                await self.block(j['keys'])
-                return await self.set(j,'done',status='Delivery failed',stop=True)
-            if status in ['delivered','opened','clicked']:
-                return await self.set(j,'follow',3600,status='Delivered',delivered=now(),follow_index=0)
-            if now()-j['sent']>DAY:return await self.set(j,'done',status='Delivery unconfirmed')
-            return await self.set(j,'track',600)
+            return await self.track(j)
         if step=='follow':
             await self.follow(j)
+
+    async def track(self,j,manual=False):
+        # A failed lookup may never transition back to delivery or price approval.
+        patch={}
+        status='unknown'
+        try:
+            token=os.getenv('RESEND_TRACKING_API_KEY') or os.environ['RESEND_API_KEY']
+            r=await http('GET','https://api.resend.com/emails/'+j['mail'],
+                         headers={'Authorization':'Bearer '+token},timeout=10)
+            if r.get('id')!=j['mail']:raise ValueError('Receipt ID mismatch')
+            status=r.get('last_event') or 'unknown'
+            tracking='Resend: '+status
+        except ProviderError as exc:
+            tracking='Resend lookup HTTP '+str(exc.status)
+            if exc.status in (401,403):tracking+=' (check read access)'
+            log.warning('FG_TRACK_HTTP status=%s',exc.status)
+        except Exception as exc:
+            tracking='Receipt temporarily unavailable'
+            log.warning('FG_TRACK_ERROR type=%s',type(exc).__name__)
+        patch.update(tracking=tracking,dirty=True,checked_at=now())
+        query={'_id':j['_id'],'mail':j['mail'],'step':j['step'],'delivered':{'$exists':False}}
+        if status in ('bounced','complained','failed','suppressed','canceled'):
+            patch.update(step='done',status='Delivery failed',stop=True)
+        elif status in ('delivered','opened','clicked'):
+            patch.update(delivered=now())
+            if not j.get('stop') and j['step']=='track':
+                patch.update(step='follow',status='Delivered',follow_index=0,due=now()+3600)
+            elif not j.get('stop'):
+                patch.update(step='done',status='Delivered')
+        elif j['step']=='track':
+            count=j.get('track_attempt',0)+1
+            delay=min(3600,60*2**min(count,6))
+            patch.update(track_attempt=count,due=now()+delay,status='Sent • delivery unconfirmed')
+            if now()-j['sent']>DAY:patch.update(step='done')
+        result=await self.jobs.update_one(query,{'$set':patch})
+        if result.matched_count and patch.get('status')=='Delivery failed':await self.block(j['keys'])
+        return tracking
 
     def email_headers(self):
         return {'Authorization':'Bearer '+os.environ['RESEND_API_KEY']}

@@ -9,7 +9,7 @@ from field_inbox import inbound, reminders, poll
 log=logging.getLogger('fieldroutes')
 NO_CACHE={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}
 def summary(j):
-    return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved'] if k in j},'pdf':bool(j.get('pdf'))}
+    return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved','sent','tracking','approval_mode','map_source','map_reason'] if k in j},'pdf':bool(j.get('pdf'))}
 
 class HideAuthQuery(logging.Filter):
     def filter(self,record):
@@ -123,8 +123,18 @@ def routes(flow):
         if j.get('superseded'):raise HTTPException(409)
         actor=str(b.get('actor'))[:80]
         patch={'dirty':True,'updated_by':actor}
+        if op in ('recheck','receipt') and j.get('mail') and not j.get('delivered') and j.get('status')!='Delivery failed':
+            if op=='recheck':
+                return {'tracking':await flow.track(j,manual=True)}
+            # A manual receipt never restarts a paused sequence.
+            result=await jobs.update_one({'_id':v,'mail':j['mail'],'step':j['step'],'status':j['status'],
+                'delivered':{'$exists':False},'superseded':{'$ne':True}}, {'$set':{
+                **patch,'tracking':'Recipient confirmed by '+actor,'delivered':now(),'step':'done',
+                'status':j['status'] if j.get('stop') else 'Delivery confirmed'}})
+            if not result.matched_count:raise HTTPException(409)
+            return {'ok':True}
         if op=='approve' and j['step']=='review' and j.get('pdf') and j.get('total') and not j.get('mail') and not j.get('stop'):
-            patch.update(step='deliver',approved=actor,due=now(),status='Approved')
+            patch.update(step='deliver',approval_mode='Administrator',approved=actor,due=now(),status='Approved')
         elif op in ('booked','pause','decline'):
             patch.update(step='done',stop=True,status={'pause':'Paused','booked':'Walkthrough booked','decline':'Declined'}[op])
         else:raise HTTPException(409)
@@ -238,7 +248,9 @@ async def run(flow):
                 except Exception as exc:
                     retry=j.get('retry',0)+1
                     log.error('FLOW_RETRY step=%s attempt=%s error=%s',j['step'],retry,type(exc).__name__)
-                    if retry>=5:await flow.set(j,'review',status='Review required',notify_owner=True,flags=['Check '+j['step']+' provider or input'])
+                    if j['step']=='track':
+                        await flow.set(j,'done' if now()-j.get('sent',0)>DAY else 'track',600,status='Sent • receipt unavailable')
+                    elif retry>=5:await flow.set(j,'review',status='Review required',notify_owner=True,flags=['Check '+j['step']+' provider or input'])
                     else:await jobs.update_one({'_id':j['_id'],'step':j['step']},{'$set':{'due':now()+15*2**retry,'retry':retry}})
             dirty=await jobs.find_one_and_update({'dirty':True,'superseded':{'$ne':True},'$or':[{'sync_at':{'$exists':False}},{'sync_at':{'$lt':now()}}]},
                 {'$set':{'sync_at':now()+30}})

@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {enrichAddress,findParcel,geocode} from '../../server/lib/lead-pages/geo.js';
+import {storageGetJson} from '../../server/lib/supabase-rest.js';
+const ring=[[-81,29],[-80.999,29],[-80.999,29.001],[-81,29.001],[-81,29]];
+const pt={lon:-81,lat:29,matched:'415 N HALIFAX AVE, DAYTONA BEACH, FL, 32118'};
+const addr='415 N Halifax Avenue, Daytona Beach, FL 32118';
+const calls=[];
+let state='415 N HALIFAX AVE';
+const mock=async (url,options)=>{
+  calls.push(url);
+  if(url.includes('census.gov'))return Response.json({result:{addressMatches:[{coordinates:{x:-81,y:29},matchedAddress:pt.matched}]}});
+  if(url.includes('maps2.vcgov.org'))return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(Error('timeout'))));
+  if(url.includes('ca.dep.state.fl.us'))return Response.json({features:[{attributes:{PHY_ADDR1:state,PHY_ZIPCD:32118},geometry:{rings:[ring]}}]});
+  if(url.includes('getSamples'))return Response.json({samples:Array.from({length:20},(_,i)=>({locationId:i,value:4+i/100}))});
+  if(url.includes('export?')){const [xmin,ymin,xmax,ymax]=new URL(url).searchParams.get('bbox').split(',').map(Number);return Response.json({href:'https://basemap.nationalmap.gov/example.jpg',extent:{xmin,ymin,xmax,ymax}})}
+  return new Response(Buffer.concat([Buffer.from([255,216]),Buffer.alloc(3000)]),{headers:{'content-type':'image/jpeg'}});
+};
+const options={fetchImpl:mock,timeoutMs:30};
+const g=await enrichAddress(addr,'Daytona Beach',options);
+assert.equal(g.parcel.source,'Florida DEP 2023');
+assert.equal(g.parcel.streetMatch,true);
+assert.equal(g.elev.points.length,20);
+assert.match(g.aerial.credit,/USGS/);
+assert.equal(decodeURIComponent(calls[0]).split('Daytona Beach').length,2);
+state='415 S HALIFAX AVE';assert.equal(await findParcel(pt,addr,options),null);
+state='417 N HALIFAX AVE';assert.equal(await findParcel(pt,addr,options),null);
+process.env.SUPABASE_URL='https://example.invalid';process.env.SUPABASE_SERVICE_ROLE_KEY='mock';
+const oldFetch=global.fetch;
+global.fetch=async()=>Response.json({code:'NoSuchKey',statusCode:'404'},{status:400});
+assert.equal(await storageGetJson('test','missing'),null);
+global.fetch=async()=>Response.json({code:'AccessDenied',statusCode:'403'},{status:400});
+await assert.rejects(storageGetJson('test','private'),/AccessDenied/);
+console.log('GIS fallback, address, and storage checks passed');
+global.fetch=oldFetch;

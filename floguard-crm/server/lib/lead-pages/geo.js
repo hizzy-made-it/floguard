@@ -75,14 +75,15 @@ export function splitAddress(address) {
 }
 
 export async function geocode(address, city, opts = {}) {
-  const one = [address, city].filter((v) => v && String(v).trim()).join(', ');
+  const one = [address, city && !String(address).toLowerCase().includes(String(city).toLowerCase()) ? city : ''].filter((v) => v && String(v).trim()).join(', ');
   if (!splitAddress(address).number) return null; // need a street number to place the lot
   const q = /\bFL\b|Florida/i.test(one) ? one : `${one}, FL`;
   const url =
     'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=' +
     encodeURIComponent(q);
   const j = await getJson(url, opts);
-  const m = j?.result?.addressMatches?.[0];
+  const matches=j?.result?.addressMatches || [];
+  const m = matches.length===1 ? matches[0] : null;
   if (!m?.coordinates) return null;
   return { lon: m.coordinates.x, lat: m.coordinates.y, matched: String(m.matchedAddress || '') };
 }
@@ -117,30 +118,45 @@ function distToSeg(p, a, b) {
   return { d: Math.hypot(p[0] - q[0], p[1] - q[1]), q };
 }
 
-/** Parcel whose house number matches the lead's; else the parcel nearest the geocoded point. */
-export async function findParcel(pt, address, opts = {}) {
-  const params = new URLSearchParams({
-    geometry: `${pt.lon},${pt.lat}`,
-    geometryType: 'esriGeometryPoint',
-    inSR: '4326',
-    spatialRel: 'esriSpatialRelIntersects',
-    distance: '70',
-    units: 'esriSRUnit_Meter',
-    outFields: 'ADRNO,ADDRFULL,LANDSQFT',
-    returnGeometry: 'true',
-    outSR: '4326',
-    f: 'json',
-  });
-  const j = await getJson(`${PARCEL_URL}?${params}`, opts);
-  const feats = (j?.features || []).filter((f) => f?.geometry?.rings?.[0]?.length >= 4);
-  if (!feats.length) return null;
-  const { number, street } = splitAddress(address);
-  const word = street.split(/\s+/).find((w) => w.length > 3 && !/^(NORTH|SOUTH|EAST|WEST)$/.test(w)) || '';
-  const sameNo = feats.filter((f) => number && String(Math.round(Number(f.attributes?.ADRNO))) === number.replace(/\D/g, ''));
-  let pick = sameNo.find((f) => word && String(f.attributes?.ADDRFULL || '').toUpperCase().includes(word)) || sameNo[0];
-  if (!pick) return null; // a neighbour's lot would be worse than no lot
-  const ring = pick.geometry.rings.reduce((best, r) => (ringArea(r) > ringArea(best) ? r : best));
-  return { ring, streetMatch: !!(word && String(pick.attributes?.ADDRFULL || '').toUpperCase().includes(word)), lot_sqft: Number(pick.attributes?.LANDSQFT) || null };
+// Match complete street names and directions. Never substitute a nearby address.
+const aliases={NORTH:'N',SOUTH:'S',EAST:'E',WEST:'W',ROAD:'RD',STREET:'ST',DRIVE:'DR',AVENUE:'AVE',BOULEVARD:'BLVD',COURT:'CT',LANE:'LN',PLACE:'PL',TERRACE:'TER',CIRCLE:'CIR',TRAIL:'TRL',PARKWAY:'PKWY',HIGHWAY:'HWY'};
+function streetKey(value){
+  const {number,street}=splitAddress(value);
+  if(!number||!street)return '';
+  return number.toUpperCase()+' '+street.replace(/\./g,'').split(/\s+/).map(t=>aliases[t]||t).join(' ');
+}
+const STATE_PARCEL='https://ca.dep.state.fl.us/arcgis/rest/services/Map_Direct/Boundaries/MapServer/16/query';
+export async function findParcel(pt,address,opts={}){
+  const expected=streetKey(address);
+  if(!expected||!Number.isFinite(pt.lat)||!Number.isFinite(pt.lon))return null;
+  const exact=expected===streetKey(pt.matched);
+  async function query(state){
+    const p=new URLSearchParams({
+      geometry:pt.lon+','+pt.lat,geometryType:'esriGeometryPoint',inSR:'4326',
+      spatialRel:'esriSpatialRelIntersects',distance:'70',units:'esriSRUnit_Meter',
+      outFields:state?'PHY_ADDR1,PHY_CITY,PHY_ZIPCD':'ADRNO,ADDRFULL,LANDSQFT',
+      returnGeometry:'true',outSR:'4326',f:'json'
+    });
+    const j=await getJson((state?STATE_PARCEL:PARCEL_URL)+'?'+p,{...opts,timeoutMs:Math.min(opts.timeoutMs||5500,5500)});
+    if(!j?.features || j.exceededTransferLimit)return null;
+    const rows=j.features.filter(f=>{
+      const a=f.attributes||{};
+      const label=state?a.PHY_ADDR1:a.ADDRFULL;
+      const zip=String(pt.matched||'').match(/\b\d{5}\b/)?.[0];
+      if(state&&zip&&a.PHY_ZIPCD&&String(a.PHY_ZIPCD)!==zip)return false;
+      return streetKey(label)===expected;
+    });
+    if(rows.length!==1)return null;
+    const rings=rows[0].geometry?.rings;
+    if(!rings?.length)return null;
+    const ring=rings.reduce((a,b)=>ringArea(a)>ringArea(b)?a:b);
+    if(ring.length<4||!ring.every(p=>Number.isFinite(p[0])&&Number.isFinite(p[1]))||!ringArea(ring))return null;
+    const xy=toMerc([pt.lon,pt.lat]);
+    if(!pointInRing([pt.lon,pt.lat],ring)&&!ring.some((p,i)=>i&&distToSeg(xy,toMerc(ring[i-1]),toMerc(p)).d<85))return null;
+    return {ring,streetMatch:exact&&rings.length===1,source:state?'Florida DEP 2023':'Volusia County',lot_sqft:Number(rows[0].attributes.LANDSQFT)||null};
+  }
+  const primary=await query(false);
+  return primary || (opts.disableFallback?null:await query(true));
 }
 
 /** Street-side midpoint of the lot: the edge closest to the geocoded (street centerline) point. */
@@ -188,7 +204,8 @@ export function frameFor(ring, { width = 1200, height = 675 } = {}) {
 
 export async function fetchAerial(frame, opts = {}) {
   const { xmin, ymin, xmax, ymax, width, height } = frame;
-  for (const src of IMAGERY()) {
+  const candidates=IMAGERY();
+  const attempt=async src=>{
     const p = new URLSearchParams({
       bbox: [xmin, ymin, xmax, ymax].join(','),
       bboxSR: '3857',
@@ -210,9 +227,11 @@ export async function fetchAerial(frame, opts = {}) {
     const meta = await getJson(`${src.url}?${p}`, opts);
     const href = meta?.href;
     const ext = meta?.extent;
-    if (!href || !ext) continue;
+    if (!href || !ext || ![ext.xmin,ext.ymin,ext.xmax,ext.ymax].every(Number.isFinite) ||
+        ext.xmax<=ext.xmin || ext.ymax<=ext.ymin) throw Error('No extent');
+    if (!opts.fetchImpl && (new URL(href).protocol!=='https:' || new URL(href).hostname!==new URL(src.url).hostname)) throw Error('Unexpected imagery host');
     const jpeg = await getBytes(href, opts);
-    if (!jpeg) continue;
+    if (!jpeg || jpeg[0]!==255 || jpeg[1]!==216) throw Error('No JPEG');
     return {
       jpeg,
       extent: { xmin: ext.xmin, ymin: ext.ymin, xmax: ext.xmax, ymax: ext.ymax },
@@ -220,8 +239,9 @@ export async function fetchAerial(frame, opts = {}) {
       height: meta.height || height,
       credit: src.credit,
     };
-  }
-  return null;
+  };
+  // Parallel tile requests keep a hung county server from blocking USGS.
+  try{return await Promise.any(candidates.map(attempt));}catch{return null;}
 }
 
 const ELEV_URL =
@@ -248,9 +268,9 @@ export async function sampleElevation(ring, opts = {}) {
     returnFirstValueOnly: 'true',
     f: 'json',
   }).toString();
-  const j = await getJson(ELEV_URL, { ...opts, body, timeoutMs: 9000 });
+  const j = await getJson(ELEV_URL, { ...opts, body, timeoutMs: Math.min(9000,opts.timeoutMs||9000) });
   const samples = (j?.samples || [])
-    .map((s) => ({ id: s.locationId, z: Number(s.value) }))
+    .map((s) => ({ id: s.locationId, z: s.value==null||s.value===''?NaN:Number(s.value) }))
     .filter((s) => Number.isFinite(s.z) && s.z > -50 && s.z < 500 && pts[s.id]);
   if (samples.length < 12) return null;
   return {
@@ -272,9 +292,10 @@ export function lowGround(elev) {
   return { flat: false, min, max, cells, low, cut };
 }
 
-/** Everything the page needs, best effort, in about 15 s worst case. */
+/** Everything the page needs, best effort, in about 25 s worst case. */
 export async function enrichAddress(address, city, opts = {}) {
   const out = { geo: null, parcel: null, front: null, frame: null, aerial: null, elev: null };
+  opts={...opts,timeoutMs:Math.min(opts.timeoutMs||4800,4800)};
   out.geo = await geocode(address, city, opts);
   if (!out.geo) return out;
   out.parcel = await findParcel(out.geo, address, opts);

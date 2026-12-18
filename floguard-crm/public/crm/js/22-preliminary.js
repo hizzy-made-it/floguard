@@ -30,11 +30,16 @@
     const amount=v.total?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v.total/100):'';
     add(row,'b',v.status+(amount?' · '+amount:''));
     add(row,'div',[v.date,v.rate_version,v.visual,v.opened?'PDF link opened':'',v.booking?'Requested time '+v.booking:''].filter(Boolean).join(' · '),'font-size:12px;opacity:.82;margin:5px 0');
+    add(row,'div',[v.approval_mode,v.map_source,v.map_reason,v.tracking,v.delivered?'Receipt recorded':''].filter(Boolean).join(' · '),'font-size:13px;margin:5px 0');
     if(v.flags?.length)add(row,'p',v.flags.join(' • '),'font-size:13px');
     const controls=add(row,'div','','display:flex;flex-wrap:wrap;gap:6px');
     if(v.pdf)button(controls,'download','Download PDF',v._id);
     if(v.superseded)continue;
-    if(v.step==='review' && v.pdf && v.total && !v.delivered)button(controls,'approve','Approve and email',v._id);
+    if(v.sent&&!v.delivered&&v.status!=='Delivery failed'){
+      button(controls,'recheck','Check delivery',v._id);
+      button(controls,'receipt','Record confirmed receipt',v._id);
+    }
+    if(!v.sent && v.step==='review' && v.pdf && v.total && !v.delivered)button(controls,'approve','Approve and email',v._id);
     if(!['done','review'].includes(v.step))button(controls,'pause','Pause',v._id);
     if(v.delivered && !v.superseded)button(controls,'booked','Mark visit booked',v._id);
    }
@@ -45,6 +50,7 @@
   const id=current,{op,version}=b.dataset;
   if(op==='list')return refresh(id);
   if(op==='approve'&&!await FG.confirm({title:'Email this preliminary estimate?',message:'Confirm the scope, customer and price after reviewing the PDF. This queues a live customer email.',confirmLabel:'Approve and email'}))return;
+  if(op==='receipt'&&!await FG.confirm({title:'Record verified delivery?',message:'Only confirm if the recipient has acknowledged this exact estimate or you have verified it in their inbox. This records your account and ends follow-ups for this version.',confirmLabel:'Record receipt'}))return;
   b.disabled=true;
   try{
    const result=await request(op,id,version);

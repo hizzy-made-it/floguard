@@ -34,6 +34,21 @@ def calculate(lines):
         raise ValueError('Overlapping bundled items')
     return rows, sum(r['extended'] for r in rows)
 
+def measured_budget(doc,geo,rows):
+    """Non-site-specific price illustration only. Never infer a drain length from a lot."""
+    if geo.get('reason') not in ('parcel unavailable or ambiguous','imagery unavailable','elevation unavailable'):
+        return False
+    note=str(doc.get('message') or '').lower()
+    lengths=re.findall(r'(?<![\d.,/-])\b(\d{1,3})\s*(?:linear\s+)?(?:feet|ft|lf)\b',note)
+    if len(lengths)!=1 or not 10<=int(lengths[0])<=100:return False
+    if not re.search(r'\b(?:feet|ft|lf)\s+(?:of\s+)?(?:a\s+)?french drain\b',note):return False
+    if not re.search(r'\bgravity\b.{0,40}\blower lawn\b',note) or not re.search(r'\bsame (?:lot|property)\b',note):return False
+    if not re.search(r'\bopen access\b',note) or re.search(r'\b(?:unknown|uncertain|maybe|easement|street|neighbor|canal|ditch|septic|retaining|slope failure|basin|blocked)\b',note):return False
+    if not re.fullmatch(r'single[- ]family(?: home)?',str(doc.get('property_type','')),re.I):return False
+    if not doc.get('damages') or any(str(x).lower() not in ('none','none yet') for x in doc['damages']):return False
+    if not doc.get('existing_drainage') or any(str(x).lower()!='none' for x in doc['existing_drainage']):return False
+    return {r['code']:r['qty'] for r in rows}=={'MOB-LS':1,'LOC-LS':1,'ELEV-LS':1,'FRENCH-LF':int(lengths[0])}
+
 def assess(doc, geo, plan, state):
     flags = list(plan.get('flags') or [])
     try:
@@ -41,12 +56,13 @@ def assess(doc, geo, plan, state):
     except (ValueError,KeyError,TypeError,ArithmeticError):
         rows,total=[],0
         flags.append('Check quantities and bundled items')
-    if not plan.get('ready') or not rows or any(not r['basis'].strip() for r in rows):
+    if plan.get('ready') is not True or not rows or any(not r['basis'].strip() for r in rows):
         flags.append('Scope needs review')
     if any(len(str(plan.get(k,'')))>limit for k,limit in [('summary',390),('plan',560),('assumptions',390)]):
         flags.append('Review long scope before sending')
     if not doc.get('address') or not geo.get('verified') or not geo.get('aerial') or len(geo.get('boundary') or [])<3:
-        flags.append('Verify parcel, street and elevation')
+        if not doc.get('address') or not measured_budget(doc,geo,rows):
+            flags.append('Verify parcel, street and elevation')
     if not re.search('single.family',doc.get('property_type') or '',re.I):
         flags.append('Confirm property type')
     if not doc.get('issues') or not doc.get('water_location'):
@@ -61,8 +77,15 @@ def assess(doc, geo, plan, state):
     if total>1200000: flags.append('Review high-value estimate')
     if not state.get('email') or state['email'].lower().strip()!=doc.get('email','').lower().strip():
         flags.append('Confirm recipient')
+    if not state.get('address'):flags.append('Confirm CRM address')
     if state.get('address') and doc.get('address') and state['address'].strip().lower()!=doc['address'].strip().lower():
         flags.append('Confirm job address')
+    if not flags and not geo.get('verified'):
+        length=next(r['qty'] for r in rows if r['code']=='FRENCH-LF')
+        plan.update(summary=f'Customer requested pricing for {length:g} linear feet of exterior French drain.',
+            plan='This is a price illustration using the supplied length. No route, outlet, installation or drainage performance has been approved.',
+            assumptions='Site conditions are unverified. The budget assumes open access and a suitable gravity outlet on the same lot. A walkthrough must confirm property limits, utilities, slope, permits and discharge before any work.',
+            budget_only=True)
     return rows,total,list(dict.fromkeys(flags))
 
 def money(cents):
@@ -99,11 +122,11 @@ def pdf(job):
         put(44,746,'FloGuard',23,'#FFFFFF',True)
         put(566,750,'PRELIMINARY   /   '+job['_id'][:12].upper(),10,'#FFFFFF',True,True)
         put(46,665,title,25,navy,True)
-        put(46,643,doc.get('name','')+'   /   '+', '.join(filter(None,[doc.get('address'),doc.get('location')])) ,10,grey)
+        put(46,643,doc.get('name','')+'   /   '+', '.join(filter(None,[doc.get('address'),None if str(doc.get('location') or '').lower() in str(doc.get('address') or '').lower() else doc.get('location')])) ,10,grey)
         rect(46,48,520,1,'#C4DAD9')
         put(46,30,'FloGuard, LLC    /    (386) 259-0023    /    floguardfl.com',9,grey)
         put(566,30,job['date']+'    /    '+str(page).zfill(2),9,grey,True,True)
-    start('Drainage assessment')
+    start('Preliminary pricing only' if plan.get('budget_only') else 'Drainage assessment')
     rect(46,541,520,78,pale)
     put(60,593,'PRELIMINARY BUDGET',10,teal,True)
     put(60,558,money(job['total']) if job['total'] else 'Assessment needed',22,navy,True)
@@ -113,7 +136,7 @@ def pdf(job):
         put(48,y,title,13,teal,True);y=para(y-21,plan.get(key,''),n)-14
     para(104,'This preliminary budget is based on submitted information. It is not a contract or engineering design. Final scope and pricing require on-site verification.',3)
     start('Property overview')
-    if geo.get('aerial') and len(geo.get('boundary') or [])>=3:
+    if not plan.get('budget_only') and geo.get('aerial') and len(geo.get('boundary') or [])>=3:
         x,y,w,h=46,331,520,292
         c.drawImage(ImageReader(io.BytesIO(base64.b64decode(geo['aerial']))),x,y,w,h)
         path=c.beginPath()
@@ -122,14 +145,14 @@ def pdf(job):
         path.close()
         for color,width in [(navy,4),('#57FFE3',2)]:
             c.setLineWidth(width);c.setStrokeColor(HexColor(color));c.drawPath(path)
-        put(46,312,str(geo.get('credit') or 'County imagery')+'   /   Approximate parcel boundary',9,grey)
+        put(46,312,str(geo.get('credit') or 'County imagery')+'   /   '+str(geo.get('source') or 'Approximate parcel boundary'),9,grey)
         put(46,276,'Terrain screening',14,teal,True)
         para(252,'Parcel area: '+str(geo.get('lot') or 'unconfirmed')+' sq ft. '+(
             f"USGS terrain samples range from {geo['low']:.1f} to {geo['high']:.1f} ft across {geo['samples']} points." if geo.get('samples') else 'Elevation unavailable.'))
     else:
         para(587,'No verified aerial was available. Confirm the property location before relying on this draft.')
     para(171,'Field checks include drainage routes, outlet permission, grade, utilities, access and landscape restoration. Map data does not establish pipe slope, buried conditions or survey boundaries.')
-    if job.get('concept'):
+    if job.get('concept') and not plan.get('budget_only'):
         start('Illustrative concept')
         c.drawImage(ImageReader(io.BytesIO(base64.b64decode(job['concept']))),46,248,520,360,preserveAspectRatio=True)
         para(209,'AI-generated illustration of a possible finished appearance. This is not a photograph of completed work or a measured installation plan.')

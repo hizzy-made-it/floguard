@@ -11,8 +11,10 @@ INVITE='Thanks for reaching out to FloGuard. Please complete our short assessmen
 STOP=re.compile(r'\b(stop|unsubscribe|cancel|opt out|remove me|do not contact|not interested|stopall|quit)\b',re.I)
 SERVICE=re.compile(r'drainage|french drain|standing water|sump pump|flooding|water intrusion|floguard',re.I)
 def sms_enabled():
-    return os.getenv('FG_SMS_ENABLED')=='1' and all(os.getenv(k,'').strip() for k in
-        ('TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_FROM_NUMBER'))
+    return bool(os.getenv('FG_SMS_ENABLED')=='1' and
+                re.fullmatch(r'AC[0-9a-fA-F]{32}',os.getenv('TWILIO_ACCOUNT_SID','')) and
+                os.getenv('TWILIO_AUTH_TOKEN','').strip() and
+                re.fullmatch(r'\+1[2-9]\d{9}',os.getenv('TWILIO_FROM_NUMBER','')))
 
 def invitation_target(contact,state):
     msg=contact.get('message') or ''

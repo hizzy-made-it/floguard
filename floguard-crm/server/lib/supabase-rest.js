@@ -134,6 +134,12 @@ export async function storageGetJson(bucket, objectPath) {
   if (r.status === 404) return null;
   if (!r.ok) {
     const t = await r.text();
+    // Supabase can wrap a storage miss in HTTP 400. Preserve real ACL and bucket errors.
+    if (r.status === 400) {
+      let body;
+      try { body = JSON.parse(t); } catch {}
+      if (String(body?.statusCode)==='404' && body?.code==='NoSuchKey') return null;
+    }
     throw new Error(`Storage get ${objectPath} (${r.status}): ${t.slice(0, 200)}`);
   }
   const text = await r.text();
