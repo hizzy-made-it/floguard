@@ -130,6 +130,8 @@ export async function findParcel(pt,address,opts={}){
   const expected=streetKey(address);
   if(!expected||!Number.isFinite(pt.lat)||!Number.isFinite(pt.lon))return null;
   const exact=expected===streetKey(pt.matched);
+  const ambiguous=()=>{opts.onAmbiguous?.();return null;};
+  if (/\b(?:UNIT|APT|APARTMENT|SUITE|BLDG|CONDO)\b|#/i.test(address))return ambiguous();
   async function query(state){
     const p=new URLSearchParams({
       geometry:pt.lon+','+pt.lat,geometryType:'esriGeometryPoint',inSR:'4326',
@@ -138,7 +140,11 @@ export async function findParcel(pt,address,opts={}){
       returnGeometry:'true',outSR:'4326',f:'json'
     });
     const j=await getJson((state?STATE_PARCEL:PARCEL_URL)+'?'+p,{...opts,timeoutMs:Math.min(opts.timeoutMs||5500,5500)});
-    if(!j?.features || j.exceededTransferLimit)return null;
+    if(!Array.isArray(j?.features))return null;
+    if(j.exceededTransferLimit)return ambiguous();
+    const labels=j.features.map(f=>String((state?f.attributes?.PHY_ADDR1:f.attributes?.ADDRFULL)||''));
+    if(labels.some(s=>streetKey(s.replace(/\s*(?:\b(?:UNIT|APT|APARTMENT|SUITE|BLDG|CONDO)\b|#).*$/i,''))===expected &&
+        /(?:\b(?:UNIT|APT|APARTMENT|SUITE|BLDG|CONDO)\b|#)/i.test(s)))return ambiguous();
     const rows=j.features.filter(f=>{
       const a=f.attributes||{};
       const label=state?a.PHY_ADDR1:a.ADDRFULL;
@@ -146,7 +152,8 @@ export async function findParcel(pt,address,opts={}){
       if(state&&zip&&a.PHY_ZIPCD&&String(a.PHY_ZIPCD)!==zip)return false;
       return streetKey(label)===expected;
     });
-    if(rows.length!==1)return null;
+    if(rows.length>1)return ambiguous();
+    if(!rows.length)return null;
     const rings=rows[0].geometry?.rings;
     if(!rings?.length)return null;
     const ring=rings.reduce((a,b)=>ringArea(a)>ringArea(b)?a:b);
@@ -298,7 +305,8 @@ export async function enrichAddress(address, city, opts = {}) {
   opts={...opts,timeoutMs:Math.min(opts.timeoutMs||4800,4800)};
   out.geo = await geocode(address, city, opts);
   if (!out.geo) return out;
-  out.parcel = await findParcel(out.geo, address, opts);
+  out.parcel = await findParcel(out.geo,address,{...opts,onAmbiguous:()=>{out.ambiguous=true;}});
+  if(out.ambiguous)out.parcel=null;
   if (!out.parcel) return out;
   out.front = frontage(out.parcel.ring, out.geo);
   out.frame = frameFor(out.parcel.ring);

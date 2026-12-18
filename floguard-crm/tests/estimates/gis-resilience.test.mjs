@@ -24,6 +24,7 @@ assert.match(g.aerial.credit,/USGS/);
 assert.equal(decodeURIComponent(calls[0]).split('Daytona Beach').length,2);
 state='415 S HALIFAX AVE';assert.equal(await findParcel(pt,addr,options),null);
 state='417 N HALIFAX AVE';assert.equal(await findParcel(pt,addr,options),null);
+state='415 N HALIFAX AVE UNIT 216';const units=await enrichAddress(addr,'Daytona Beach',options);assert.equal(units.ambiguous,true);assert.equal(units.parcel,null);
 process.env.SUPABASE_URL='https://example.invalid';process.env.SUPABASE_SERVICE_ROLE_KEY='mock';
 const oldFetch=global.fetch;
 global.fetch=async()=>Response.json({code:'NoSuchKey',statusCode:'404'},{status:400});

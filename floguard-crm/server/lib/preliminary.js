@@ -42,7 +42,7 @@ async function analyze(b){
 }
 async function map(b){
  const m=await enrichAddress(b.address,b.city,{timeoutMs:5500});
- if(!m.parcel) return {verified:false,reason:m.geo?'parcel unavailable or ambiguous':'no unique street match'};
+ if(!m.parcel) return {verified:false,reason:m.ambiguous?'multiple parcels or units':m.geo?'parcel unavailable':'no unique street match'};
  const a=m.aerial, box=a?.extent||m.frame;
  const boundary=m.parcel.ring.map(toMerc).map(([x,y])=>[(x-box.xmin)/(box.xmax-box.xmin),(y-box.ymin)/(box.ymax-box.ymin)]);
  const z=(m.elev?.points||[]).map(p=>p.z);

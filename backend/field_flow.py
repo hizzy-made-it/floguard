@@ -99,7 +99,7 @@ class Flow:
             except (RuntimeError,requests.RequestException,ValueError):
                 geo={'verified':False,'reason':'map service unavailable'}
             attempt=j.get('map_attempt',0)
-            if d.get('address') and not geo.get('verified') and attempt<2 and geo.get('reason')!='parcel mismatch or multipart':
+            if d.get('address') and not geo.get('verified') and attempt<2 and geo.get('reason') not in ('parcel mismatch or multipart','multiple parcels or units'):
                 return await self.set(j,'prepare',[8,25][attempt],map_attempt=attempt+1,status='Retrying map lookup',map_reason=geo.get('reason'))
             log.info('FG_MAP verified=%s source=%s samples=%s',bool(geo.get('verified')),geo.get('source','none'),geo.get('samples',0))
             images=[]

@@ -36,7 +36,7 @@ def calculate(lines):
 
 def measured_budget(doc,geo,rows):
     """Non-site-specific price illustration only. Never infer a drain length from a lot."""
-    if geo.get('reason') not in ('parcel unavailable or ambiguous','imagery unavailable','elevation unavailable'):
+    if geo.get('reason') not in ('parcel unavailable','imagery unavailable','elevation unavailable'):
         return False
     note=str(doc.get('message') or '').lower()
     lengths=re.findall(r'(?<![\d.,/-])\b(\d{1,3})\s*(?:linear\s+)?(?:feet|ft|lf)\b',note)
@@ -61,7 +61,7 @@ def assess(doc, geo, plan, state):
     if any(len(str(plan.get(k,'')))>limit for k,limit in [('summary',390),('plan',560),('assumptions',390)]):
         flags.append('Review long scope before sending')
     if not doc.get('address') or not geo.get('verified') or not geo.get('aerial') or len(geo.get('boundary') or [])<3:
-        if not doc.get('address') or not measured_budget(doc,geo,rows):
+        if not doc.get('address') or geo.get('verified') or not measured_budget(doc,geo,rows):
             flags.append('Verify parcel, street and elevation')
     if not re.search('single.family',doc.get('property_type') or '',re.I):
         flags.append('Confirm property type')
