@@ -17,6 +17,13 @@
     window.dataLayer = window.dataLayer || [];
     function tag() { window.dataLayer.push(arguments); }
     tag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    // Set URL defaults before the Google tag emits its automatic page view.
+    tag('set', {
+      page_location: location.origin + location.pathname,
+      page_referrer: document.referrer ? new URL(document.referrer).origin : '',
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    });
     tag('js', new Date());
     tag('config', id, {
       allow_google_signals: false,
