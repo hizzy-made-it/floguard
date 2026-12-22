@@ -4,6 +4,7 @@
  * Tracks token usage per signed-in user and enforces soft caps.
  */
 import { setCors, json, rateLimit, clientIp } from '../server/lib/http.js';
+import { denyLimited, hasFullAccess } from '../server/lib/access.js';
 import {
   isAdminRole,
   loadUsers,
@@ -77,6 +78,7 @@ export default async function handler(req, res) {
         error: 'Sign in required. Open the CRM and log in with your username + PIN.',
       });
     }
+    if (!hasFullAccess(session)) return denyLimited(res);
     const store = await loadUsers();
     user = (store.users || []).find((u) => String(u.id) === String(session.sub));
     if (!user) {

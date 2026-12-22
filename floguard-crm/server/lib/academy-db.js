@@ -12,6 +12,7 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import { storageGetJson, storagePutJson, supabaseConfig } from './supabase-rest.js';
 import * as pg from './academy-pg.js';
+import { usernameHasFullAccess } from './access.js';
 
 const BUCKET = process.env.ACADEMY_STORAGE_BUCKET || 'floguard-academy';
 const USERS_OBJECT = 'users.json';
@@ -103,6 +104,7 @@ export function publicUser(u) {
     id: n.id,
     username: n.username,
     role: n.role,
+    access: usernameHasFullAccess(n.username) ? 'full' : 'limited',
     created_at: n.created_at,
     last_login_at: n.last_login_at || null,
     last_seen: n.last_seen || null,

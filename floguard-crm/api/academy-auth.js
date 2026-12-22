@@ -19,6 +19,7 @@ import {
   verifyPin,
   verifySessionToken,
 } from '../server/lib/academy-db.js';
+import { accessLimitOn, usernameHasFullAccess } from '../server/lib/access.js';
 import { setCors, json as sendJson, parseBody as parseJsonBody, rateLimit, clientIp } from '../server/lib/http.js';
 
 export const config = { maxDuration: 30 };
@@ -64,7 +65,8 @@ export default async function handler(req, res) {
       if (!vp.ok) return json(res, 400, { error: vp.error });
 
       const store = await loadUsers();
-      if (findUser(store, vu.username)) {
+      // A full-access name can't be claimed by signing up, even if the user store reads empty.
+      if (findUser(store, vu.username) || (accessLimitOn() && usernameHasFullAccess(vu.username))) {
         return json(res, 409, { error: 'That username is already taken.' });
       }
 

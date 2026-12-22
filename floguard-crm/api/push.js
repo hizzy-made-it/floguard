@@ -8,6 +8,7 @@
  */
 import { setCors, json, parseBody, rateLimit, clientIp } from '../server/lib/http.js';
 import { verifySessionToken } from '../server/lib/academy-db.js';
+import { denyLimited, hasFullAccess } from '../server/lib/access.js';
 import {
   pushConfigured, publicKey, saveSubscription, removeSubscription, sendPushToAll, buildLeadPush,
 } from '../server/lib/push.js';
@@ -37,6 +38,9 @@ export default async function handler(req, res) {
   const body = parseBody(req);
   if (!body) return json(res, 400, { error: 'Invalid JSON body' });
   const action = String(body.action || '').toLowerCase();
+
+  // Alerts carry the lead's name and phone. Unsubscribing stays open to everyone.
+  if (action !== 'unsubscribe' && !hasFullAccess(user)) return denyLimited(res);
 
   try {
     if (action === 'subscribe') {

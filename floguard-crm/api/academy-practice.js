@@ -4,6 +4,7 @@
  * Auth: Bearer session
  */
 import { loadPracticeStore, savePracticeStore, verifySessionToken } from '../server/lib/academy-db.js';
+import { denyLimited, hasFullAccess } from '../server/lib/access.js';
 import { setCors, json, parseBody } from '../server/lib/http.js';
 
 export const config = { maxDuration: 30 };
@@ -30,6 +31,7 @@ export default async function handler(req, res) {
 
   const session = verifySessionToken(bearer(req));
   if (!session) return json(res, 401, { error: 'Sign in required' });
+  if (!hasFullAccess(session)) return denyLimited(res);
 
   const action = String(body.action || '').toLowerCase();
   try {

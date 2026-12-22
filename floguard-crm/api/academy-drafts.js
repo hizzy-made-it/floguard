@@ -12,6 +12,7 @@ import {
 } from '../server/lib/academy-db.js';
 import { storageGetJson, storagePutJson } from '../server/lib/supabase-rest.js';
 import * as pg from '../server/lib/academy-pg.js';
+import { denyLimited, hasFullAccess } from '../server/lib/access.js';
 import { setCors, json, parseBody, rateLimit, clientIp } from '../server/lib/http.js';
 
 export const config = { maxDuration: 30 };
@@ -243,6 +244,7 @@ export default async function handler(req, res) {
   if (!viaSecret && !session) {
     return json(res, 401, { error: 'Sign in or provide sync secret.' });
   }
+  if (!viaSecret && !hasFullAccess(session)) return denyLimited(res);
 
   const user = session?.u || body.user || 'sync';
   const action = String(body.action || '').toLowerCase();

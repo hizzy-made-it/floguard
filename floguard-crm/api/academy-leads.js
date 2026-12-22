@@ -37,6 +37,7 @@ import { LeadsError } from '../server/lib/academy-pg.js';
 import { applyPlanToStoreLeads, planUpsert } from '../server/lib/leads-core.js';
 import { ESTIMATE_ACTIONS, runEstimateAction } from '../server/lib/estimates.js';
 import { FILE_ACTIONS, runEstimateFileAction } from '../server/lib/estimate-files.js';
+import { denyLimited, hasFullAccess } from '../server/lib/access.js';
 import { setCors, json, parseBody, rateLimit, clientIp } from '../server/lib/http.js';
 
 export const config = { maxDuration: 30 };
@@ -126,6 +127,7 @@ export default async function handler(req, res) {
   if (!viaSecret && !session) {
     return json(res, 401, { error: 'Sign in (or provide a valid sync secret) to use the leads store.' });
   }
+  if (!viaSecret && !hasFullAccess(session)) return denyLimited(res);
 
   const action = String(body.action || '').toLowerCase();
   const actor = viaSecret ? String(body.actor || 'sync').slice(0, 80) : String(session.u || 'rep').slice(0, 80);

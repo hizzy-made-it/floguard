@@ -19,6 +19,7 @@
  * maxPaidLookups nor replayed requests can exceed it. Response `daily` reports it.
  */
 import { verifySessionToken } from '../server/lib/academy-db.js';
+import { denyLimited, hasFullAccess } from '../server/lib/access.js';
 import {
   enrichOneLead,
   enrichCapabilities,
@@ -103,6 +104,7 @@ export default async function handler(req, res) {
 
   const session = verifySessionToken(bearer(req));
   if (!session) return json(res, 401, { error: 'Unauthorized' });
+  if (!hasFullAccess(session)) return denyLimited(res);
 
   const body = parseBody(req);
   if (!body) return json(res, 400, { error: 'Invalid JSON body' });

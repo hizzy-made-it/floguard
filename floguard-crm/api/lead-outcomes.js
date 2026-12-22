@@ -19,6 +19,7 @@
  * Auth: Authorization: Bearer <academy session token>
  */
 import { verifySessionToken } from '../server/lib/academy-db.js';
+import { denyLimited, hasFullAccess } from '../server/lib/access.js';
 import { rest, restGet } from '../server/lib/supabase-rest.js';
 import { setCors, json, parseBody, rateLimit, clientIp } from '../server/lib/http.js';
 
@@ -180,6 +181,7 @@ export default async function handler(req, res) {
 
   const session = verifySessionToken(bearer(req));
   if (!session) return json(res, 401, { error: 'Unauthorized' });
+  if (!hasFullAccess(session)) return denyLimited(res);
 
   const body = parseBody(req);
   if (!body) return json(res, 400, { error: 'Invalid JSON body' });

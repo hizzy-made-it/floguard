@@ -1,6 +1,7 @@
 import { createHash,timingSafeEqual } from 'node:crypto';
 import { verifySessionToken, loadUsers, isAdminRole, adminUsernameSet } from './academy-db.js';
 import { restGet,restPatch } from './supabase-rest.js';
+import { denyLimited, hasFullAccess } from './access.js';
 import { json } from './http.js';
 import { enrichAddress,toMerc,splitAddress } from './lead-pages/geo.js';
 import { organization, saveForm } from './form-sync.js';
@@ -59,6 +60,7 @@ export async function handlePreliminary(req,res,b){
   const machine=signed(req);
   const session=machine?null:verifySessionToken((req.headers.authorization||'').replace(/^Bearer /i,''));
   if(!machine&&!session) return json(res,401,{error:'Unauthorized'});
+  if(!machine&&!hasFullAccess(session)) return denyLimited(res);
   if(machine){
    if(b.op==='inquiry'){
     const saved=await saveForm(b.contact,b.message_id,undefined,true);

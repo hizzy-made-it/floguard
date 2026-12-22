@@ -22,6 +22,7 @@ import {
   saveUsers,
   verifySessionToken,
 } from '../server/lib/academy-db.js';
+import { hasFullAccess } from '../server/lib/access.js';
 import { setCors, json, parseBody, rateLimit, clientIp } from '../server/lib/http.js';
 import { timingSafeEqual } from 'crypto';
 
@@ -54,6 +55,7 @@ function adminPinOk(pin) {
 async function requireAdmin(req) {
   const session = verifySessionToken(bearer(req));
   if (!session) return { error: 'Sign in required.', status: 401 };
+  if (!hasFullAccess(session)) return { error: 'limited_access', status: 403 };
   const store = await loadUsers();
   const user = (store.users || []).find((u) => String(u.id) === String(session.sub));
   if (!user) return { error: 'Account not found.', status: 401 };

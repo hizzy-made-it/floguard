@@ -28,6 +28,22 @@ window.addEventListener('storage',event=>{
  }catch(e){ /* An invalid session also invalidates the open lead. */ }
  closeProfile();
 });
+/* Limited accounts (server/lib/access.js) use /crm/view/ and keep no lead data in this browser.
+ * The server already refuses them every full-CRM call; this clears copies saved before that. */
+function clearLocalCrmData(){
+ try{
+  Object.keys(localStorage).forEach(function(k){
+   if(k!==AUTHKEY && k!=='floguard_theme') localStorage.removeItem(k);
+  });
+  sessionStorage.clear();
+ }catch(e){}
+}
+function sendLimitedToView(user){
+ if(!user || user.access!=='limited') return false;
+ clearLocalCrmData();
+ location.replace('/crm/view/');
+ return true;
+}
 function showApp(user){
  currentUser=user;
  document.getElementById('loginGate').classList.add('hidden');
@@ -57,10 +73,14 @@ async function bootAuth(){
  try{
  const me=await authApi('me',{token:saved.token});
  setAuth({token:saved.token,user:me.user});
+ if(sendLimitedToView(me.user)) return false;
  if(returnToEstimates){ location.replace('/crm/estimates/'); return false; }
  showApp(me.user);
  return true;
- }catch(e){ setAuth(null); }
+ }catch(e){
+  setAuth(null);
+  if(saved.user?.access!=='full') clearLocalCrmData();
+ }
  }
  showLogin();
  return false;
@@ -83,6 +103,7 @@ document.getElementById('authSubmit').addEventListener('click',async ()=>{
  try{
  const data=await authApi(authMode,{username,pin});
  setAuth({token:data.token,user:data.user});
+ if(sendLimitedToView(data.user)) return;
  if(returnToEstimates){ location.replace('/crm/estimates/'); return; }
  msg.className='login-msg ok';
  msg.textContent=authMode==='register'?'Account created. Welcome!':'Welcome back.';

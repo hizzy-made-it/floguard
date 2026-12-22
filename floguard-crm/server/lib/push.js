@@ -7,6 +7,7 @@
  * Subscriptions live in public.push_subscriptions (fsi/sql/025). Never throws.
  */
 import webpush from 'web-push';
+import { usernameHasFullAccess } from './access.js';
 import { restGet, restInsert, restPatch, restDelete } from './supabase-rest.js';
 
 const ENC = encodeURIComponent;
@@ -95,8 +96,10 @@ export async function sendPushToAll(payload, { only = null, send = null } = {}) 
   const out = { sent: 0, failed: 0, removed: 0, status: 'ok' };
   if (!pushConfigured() && !send) return { ...out, status: 'disabled' };
   try {
-    let subs = await restGet('push_subscriptions', 'select=endpoint,p256dh,auth,failures');
+    let subs = await restGet('push_subscriptions', 'select=endpoint,p256dh,auth,failures,username');
     if (!Array.isArray(subs)) subs = [];
+    // Alerts name the lead, so limited accounts that subscribed earlier get none.
+    subs = subs.filter((s) => usernameHasFullAccess(s.username));
     if (only) subs = subs.filter((s) => only.includes(s.endpoint));
     if (!subs.length) return { ...out, status: 'no_subscribers' };
     if (!send) ensureVapid();
