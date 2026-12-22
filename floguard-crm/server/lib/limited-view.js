@@ -49,8 +49,11 @@ function key(s) {
   return String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 }
 
-export function areaOf(city) {
-  const k = key(city);
+// A known town that closes an address: "..., Port Orange, FL 32127". Only the town's name is used.
+const TOWN_AT_END = new RegExp(`(?:^|[\\s,])(${Object.keys(AREAS).join('|')})[\\s,]*(?:FL|Florida)?[\\s,.]*(?:\\d{5}(?:-\\d{4})?)?[\\s,]*(?:USA?|United States)?\\s*$`, 'i');
+
+export function areaOf(city, address = '') {
+  const k = key(city) || key(TOWN_AT_END.exec(String(address || ''))?.[1]);
   if (!k) return NO_AREA;
   const a = BY_KEY.get(k);
   return a ? LABELS[a] || a : OTHER_AREA;
@@ -103,7 +106,7 @@ async function build() {
   const org = await resolveOrgId().catch(() => null);
   const scope = `org_id=${org ? `eq.${encodeURIComponent(org)}` : 'is.null'}`;
   const [leadRows, formal, neighborhoods] = await Promise.all([
-    allRows('leads', `select=id,city,source,list,lists,preliminary_total:data->preliminary->total&${scope}&deleted_at=is.null&order=created_at.desc,id`),
+    allRows('leads', `select=id,city,address,source,list,lists,preliminary_total:data->preliminary->total&${scope}&deleted_at=is.null&order=created_at.desc,id`),
     allRows('lead_estimates', 'select=lead_id,total&status=neq.draft&voided_at=is.null&order=updated_at.desc,id'),
     restGet('nfip_claim_block_group', 'select=heat,geom_geojson&limit=1000'),
   ]);
@@ -116,7 +119,7 @@ async function build() {
     lead: leadCode(r.id),
     kind: kindOf(r),
     estimate: estimateOf(r, totals.get(r.id), files.get(r.id)),
-    area: areaOf(r.city),
+    area: areaOf(r.city, r.address),
   }));
   const areas = new Map();
   for (const { area } of leads) {

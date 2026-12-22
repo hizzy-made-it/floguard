@@ -85,6 +85,9 @@ test('area, kind and estimate fall back safely', () => {
   assert.equal(areaOf('DELAND'), 'DeLand');
   assert.equal(areaOf('12 Hidden Ln'), 'Other area');
   assert.equal(areaOf(null), 'Area not given');
+  assert.equal(areaOf('', '9 Test St, Daytona Beach Shores, FL 32118'), 'Daytona Beach Shores');
+  assert.equal(areaOf('', '9 Test St port orange'), 'Port Orange');
+  assert.equal(areaOf('', '9 Port Orange Ave'), 'Area not given');
   assert.equal(kindOf({ list: 'constructor' }), 'Drainage');
   assert.deepEqual(estimateOf({ preliminary_total: 900 }, 5000, { first_price: 1, full_price: 2 }), { low: 5000, high: 5000 });
   assert.equal(estimateOf({ preliminary_total: 'call Pat' }, 0, null), null);
