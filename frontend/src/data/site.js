@@ -82,7 +82,7 @@ export const STATS = [
   { value: 100, suffix: "+", label: "Yards Protected" },
   { value: 5.0, suffix: "★", label: "Google Rating", decimals: 1 },
   { value: 24, suffix: "hr", label: "Response Time" },
-  { value: 5, suffix: "yr", label: "Warranty" },
+  { value: 0, suffix: "", label: "Assessment fee ($)" },
 ];
 
 export const SERVICE_AREAS = [
@@ -478,6 +478,6 @@ export const LANDING_FAQ = [
   { q: "Is the assessment really free?", a: "Yes. We come to your property, evaluate the water problem and give you a clear plan and quote at no cost and with no obligation." },
   { q: "How fast can you come out?", a: "We typically schedule assessments within 24 hours and prioritize urgent, active flooding situations." },
   { q: "Will my yard be torn up?", a: "No. We install beneath the surface and fully restore your landscaping — most systems are invisible once we're done." },
-  { q: "Do you guarantee the work?", a: "Every FloGuard system is engineered for your soil and slope and backed by a 15-year warranty-backed design." },
+  { q: "Do you guarantee the work?", a: "Ask for the written warranty terms for your proposed drainage system, including what is covered, exclusions and any maintenance requirements." },
   { q: "What areas do you serve?", a: "All of Central Florida — from Daytona and Port Orange through Sanford, Orlando and the surrounding communities." },
 ];

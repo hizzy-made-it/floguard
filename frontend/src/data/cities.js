@@ -10,7 +10,7 @@ export const CITIES = [
     county: "Volusia County",
     image: "/images/crew.webp",
     intro:
-      "Coastal Daytona Beach homes face a high water table and intense summer storms. A sump pump + French drain system is one of the most effective ways to protect a home from water damage caused by heavy Florida rain and high groundwater. FloGuard designs these systems to keep yards dry and foundations protected — even near the Atlantic.",
+      "Water pooling by the lanai after a downpour? A French drain can collect water moving through the soil. If runoff crosses the patio first, a surface inlet may be a better starting point. FloGuard checks both during a free Daytona Beach yard assessment.",
     deepDive:
       "Daytona Beach’s proximity to the Halifax River and Atlantic means groundwater responds quickly to rain and tidal influence. Neighborhoods from Daytona Beach Shores through Holly Hill and South Daytona often see yards that stay wet for days, salt-air wear on outdoor equipment, and crawlspaces that never fully dry. We engineer French drains with proper filter fabric for coastal sands, corrosion-aware pump selections, and battery backup recommendations for hurricane outages. Discharge paths follow local stormwater rules so water leaves your foundation without creating a neighbor problem.",
     problems: [
@@ -21,8 +21,9 @@ export const CITIES = [
     ],
     neighborhoods: ["Daytona Beach Shores", "Ormond-by-the-Sea", "Holly Hill", "South Daytona", "Wilbur-by-the-Sea"],
     zip: "32118",
-    updated: "2026-07-22",
+    updated: "2026-12-22",
     faqs: [
+      { q: "What should I photograph before a Daytona Beach drainage assessment?", a: "From a safe, dry spot, photograph where water first gathers, nearby downspouts and the edge of the patio or foundation. Take a second photo from the same spot the next day. How long the water stays helps distinguish fast surface runoff from soil that remains saturated." },
       { q: "What drainage works best for coastal Daytona Beach homes?", a: "Most coastal lots need a French drain that intercepts groundwater plus a sump pump to lift water to a safe discharge — gravity alone rarely works on flat, high water table properties." },
       { q: "Do salt air and storms affect sump pumps?", a: "Yes. We specify durable components, recommend sealed basins, check valves, and battery backup so the system survives outages during tropical weather." },
       { q: "How fast can FloGuard assess a Daytona Beach property?", a: "We typically schedule free on-site assessments within 24 hours and prioritize active flooding." },
@@ -60,7 +61,7 @@ export const CITIES = [
     county: "Seminole County",
     image: "/images/case4-before.webp",
     intro:
-      "Near Lake Monroe and the St. Johns River, Sanford homes deal with rising groundwater and slow-draining soils. FloGuard engineers custom drainage that channels water safely away from foundations and landscaping.",
+      "A backyard that stays soggy near Lake Monroe calls for a different drainage plan than a driveway that floods during a storm. FloGuard checks soil saturation, slope and outlet height before recommending a French drain or sump pump in Sanford.",
     deepDive:
       "Sanford’s lakefront and historic districts combine high seasonal water tables with clay-leaning soils that hold moisture after storms. Properties near Lake Monroe, Heathrow, and Markham Woods often report chronic backyard ponds, crawlspace dampness, and erosion on any grade change. We map groundwater influence from the St. Johns corridor, size French drains for saturated soils, and specify sump discharge that respects neighborhood drainage patterns. Historic homes may need careful access planning and interior drain options under crawlspaces.",
     problems: [
@@ -71,8 +72,9 @@ export const CITIES = [
     ],
     neighborhoods: ["Historic Downtown Sanford", "Lake Forest", "Heathrow", "Markham Woods", "Wynwood"],
     zip: "32771",
-    updated: "2026-07-22",
+    updated: "2026-12-22",
     faqs: [
+      { q: "Can a French drain work on a flat Sanford lot?", a: "The key measurement is the drop between the collection point and the outlet. If a pipe can carry water downhill to a suitable discharge point, gravity may be enough. If the outlet sits too high, ask about a collection basin with a pump. A site visit can also identify access constraints around older foundations." },
       { q: "Does living near Lake Monroe change drainage design?", a: "Yes. High groundwater and lake-influenced soils often require active pumping (sump) plus French drains — not gravity-only trenches." },
       { q: "Can you work on historic Sanford homes?", a: "Yes. We plan access carefully, protect landscaping, and can use interior crawlspace drains when exterior trenching is limited." },
       { q: "Do you serve Heathrow and Lake Forest?", a: "Yes. FloGuard serves Sanford neighborhoods including Heathrow, Lake Forest, Markham Woods, and downtown." },

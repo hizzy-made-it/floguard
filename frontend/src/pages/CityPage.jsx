@@ -23,7 +23,10 @@ export default function CityPage() {
   const others = CITIES.filter((c) => c.slug !== city.slug);
   const pageUrl = `${SITE}/areas/${city.slug}`;
   const pageTitle = `French Drain Installation in ${city.name}, FL | FloGuard`;
-  const pageDescription = `French drain, sump pump & yard drainage in ${city.name}, ${city.county}. Stop standing water and protect foundations from Florida’s high water table. Free on-site assessments.`;
+  const pageDescription = ({
+    "daytona-beach": "Water pooling near your patio or foundation? Compare French drains, surface collection and sump pumps with a free Daytona Beach yard assessment.",
+    sanford: "Get a free Sanford drainage assessment for a soggy yard or damp crawlspace. Find out whether your lot can drain by gravity or needs a sump pump.",
+  })[city.slug] || `French drain, sump pump & yard drainage in ${city.name}, ${city.county}. Stop standing water and protect foundations from Florida’s high water table. Free on-site assessments.`;
 
   return (
     <>
