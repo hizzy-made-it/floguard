@@ -143,6 +143,31 @@ test('re-checks current role and account identity on every private file request'
   }
 });
 
+test('the owner\'s named logins open estimate files whatever their role, and nobody else does', async () => {
+  const staff = fake.tables.desk_users[0];
+  const before = { names: process.env.CRM_FULL_ACCESS_USERNAMES, limit: process.env.CRM_ACCESS_LIMIT };
+  const status = async change => {
+    const user = { ...staff, role: 'rep', ...change };
+    fake.tables.desk_users = [user];
+    const { req, res } = makeReqRes({ body: { action: 'estimate_files_list', lead_id: lead.id }, token: createSessionToken(user) });
+    await api(req, res);
+    return res.statusCode;
+  };
+  try {
+    process.env.CRM_FULL_ACCESS_USERNAMES = 'owner,Owner2';
+    for (const limit of ['', 'off']) {
+      process.env.CRM_ACCESS_LIMIT = limit;
+      assert.equal(await status({ username: 'owner2' }), 200);
+      assert.equal(await status({ username: 'owner2', disabled: true }), 403);
+      assert.equal(await status({ username: 'someone' }), 403);
+    }
+  } finally {
+    for (const [k, v] of [['CRM_FULL_ACCESS_USERNAMES', before.names], ['CRM_ACCESS_LIMIT', before.limit]]) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  }
+});
+
 test('staff dashboard returns only linked, active leads and client prices in this desk', async () => {
   const body = { action: 'estimate_files_dashboard' };
   assert.equal((await auth(api, body, {secret: ''})).status, 401);

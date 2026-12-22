@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { adminUsernameSet, isAdminRole, loadUsers } from './academy-db.js';
+import { fullAccessUsernames } from './access.js';
 import { LeadsError, pgResolveLeadRow, resolveOrgId } from './academy-pg.js';
 import { isUuid } from './leads-core.js';
 import { rest, restGet, restHeaders, storageGetBytes, supabaseConfig } from './supabase-rest.js';
@@ -39,7 +40,9 @@ async function requireStaff(session) {
   if (!user || !user.username || user.username !== session.u || (user.org_id ?? null) !== org ||
       user.disabled || user.disabled_at || user.deleted_at || user.active === false || user.is_active === false ||
       user.enabled === false || /^(disabled|suspended|deleted|inactive)$/i.test(user.status) ||
-      !(isAdminRole(user.role) || adminUsernameSet().has(user.username.toLowerCase()))) {
+      !(isAdminRole(user.role) || adminUsernameSet().has(user.username.toLowerCase()) ||
+        // Named logins only, so turning the access limit off never opens files to every account.
+        fullAccessUsernames().has(user.username.toLowerCase()))) {
     throw forbidden;
   }
   // 'locked' on the academy record tracks AI token usage, not account status.

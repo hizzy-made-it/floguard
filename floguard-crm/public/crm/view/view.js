@@ -29,11 +29,16 @@
 
   const plural = (n, one, many) => n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many);
 
-  function cell(tr, text, cls, small) {
+  function cell(tr, cls, text, ...more) {
     const td = tr.insertCell();
+    td.className = cls;
     td.textContent = text;
-    if (cls) td.className = cls;
-    if (small) { const s = document.createElement('small'); s.textContent = small; td.append(s); }
+    for (const [tag, value, css] of more) {
+      const el = document.createElement(tag);
+      if (css) el.className = css;
+      el.textContent = value;
+      td.append(el);
+    }
   }
 
   function render() {
@@ -42,13 +47,11 @@
     const rows = document.createDocumentFragment();
     for (const l of leads) {
       const tr = document.createElement('tr');
-      cell(tr, l.kind, '', l.lead);
-      cell(tr, l.area);
-      if (!l.estimate) cell(tr, 'None yet', 'num none');
-      else {
-        const { low, high } = l.estimate;
-        cell(tr, high > low ? usd.format(low) + ' to ' + usd.format(high) : usd.format(low), 'num');
-      }
+      cell(tr, 'job', '', ['strong', l.kind],
+        l.scope ? ['p', l.scope] : ['p', 'Scope not known yet', 'none'], ['small', 'Lead ' + l.lead]);
+      cell(tr, 'area', l.area);
+      if (!l.estimate) cell(tr, 'num none', 'None yet');
+      else cell(tr, 'num', usd.format(l.estimate.total), ...(l.estimate.visit_only ? [['small', 'Site visit only']] : []));
       rows.append(tr);
     }
     $('rows').replaceChildren(rows);

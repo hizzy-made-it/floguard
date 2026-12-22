@@ -1,9 +1,10 @@
 /**
- * What a limited account sees: a lead, its estimate and its area, plus an area-level map.
+ * What a limited account sees: a lead, its job scope, estimate total and area, plus an area-level map.
  *
- * Every field sent is built here from a fixed vocabulary, a number or an opaque code. Nothing typed
- * by a person (names, notes, titles, addresses, a city we don't know) is passed through, and no lead,
- * parcel or file id leaves the server. Map prospects are single properties FloGuard found, so they
+ * Every field sent is built here from a fixed vocabulary, a number or an opaque code, except the job
+ * scope kept in `lead_scopes`: a summary written for this page, without names, addresses or contacts.
+ * Nothing else typed by a person (names, notes, titles, form messages, a city we don't know) is
+ * passed through, and no lead, parcel or file id leaves the server. Map prospects are single properties FloGuard found, so they
  * are left out. Area pins use town centres, never a lead's own position.
  */
 import { createHmac } from 'node:crypto';
@@ -82,13 +83,70 @@ const money = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 };
-const range = (low, high) => (low == null ? null : { low, high: high != null && high > low ? high : low });
 
-/** Newest formal estimate, else the newest estimate PDF, else the preliminary total. */
+/**
+ * One total: the newest formal estimate, else the newest estimate PDF, else the preliminary total.
+ * A PDF without a full price covers the site visit only, so it is marked as such.
+ */
 export function estimateOf(row, formal, file) {
-  return range(money(formal), null)
-    || range(money(file?.first_price) ?? money(file?.full_price), money(file?.full_price))
-    || range(money(Number(row.preliminary_total) / 100), null); // the estimate engine counts in cents
+  const visit = file?.full_price == null ? money(file?.first_price) : null;
+  const total = money(formal) ?? money(file?.full_price) ?? visit
+    ?? money(Number(row.preliminary_total) / 100); // the estimate engine counts in cents
+  return total == null ? null : { total, visit_only: money(formal) == null && visit != null };
+}
+
+// The website form's own answers, and how each reads in a scope. An answer not listed is dropped.
+const ISSUES = {
+  'Flooded yard / standing water': 'Standing water in the yard',
+  'Wet basement or crawlspace': 'Wet basement or crawl space',
+  'Foundation moisture': 'Moisture at the foundation',
+  'Soil erosion': 'Soil erosion',
+  'Flooded patio / lanai': 'Flooded patio or lanai',
+};
+const PLACES = {
+  Backyard: 'backyard', 'Front yard': 'front yard', 'Side yard': 'side yard', Driveway: 'driveway',
+  'Patio or lanai': 'patio or lanai', 'Around the foundation': 'foundation',
+  'Crawlspace / under the home': 'crawl space', Garage: 'garage', 'Near the AC unit': 'AC unit',
+};
+const LASTS = {
+  'Drains within an hour': 'Drains within an hour', 'A few hours': 'Stays a few hours', 'About a day': 'Stays about a day',
+  'Several days': 'Stays several days', 'It never fully dries': 'Never fully dries',
+};
+const OFTEN = {
+  'Only in heavy storms': 'in heavy storms', 'Every time it rains': 'every time it rains',
+  'Seasonally (rainy season)': 'in the rainy season', "It's constant": 'all the time',
+};
+const SIZES = {
+  'A small spot': 'A small spot', 'A section of the yard': 'A section of the yard',
+  'Most of the yard': 'Most of the yard', 'Multiple areas': 'Several areas',
+};
+
+/** Reads the saved form answers. "Message" is the customer's own text and is cut off before parsing. */
+export function formScope(saved) {
+  const answers = {};
+  for (const part of String(saved || '').split(/(?:^|•)\s*Message:/)[0].split(' • ')) {
+    const at = part.indexOf(': ');
+    if (at > 0) answers[part.slice(0, at)] = part.slice(at + 2);
+  }
+  const pick = (name, words) => String(answers[name] || '').split(', ').filter((a) => Object.hasOwn(words, a)).map((a) => words[a]);
+  const places = pick('Areas', PLACES);
+  const lasts = [pick('Duration', LASTS)[0], pick('Frequency', OFTEN)[0]].filter(Boolean).join(', ');
+  const out = [
+    ...pick('Issues', ISSUES),
+    places.length ? `Where: ${places.join(', ')}` : '',
+    pick('Extent', SIZES)[0],
+    lasts && lasts[0].toUpperCase() + lasts.slice(1),
+  ].filter(Boolean);
+  return out.length ? `${out.join('. ')}.` : null;
+}
+
+/** A written summary, unless it looks like it holds a phone number, an email, a link or a street address. */
+export function safeScope(text) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s || s.length > 400) return null;
+  if (/@|https?:|www\.|(?:\d[\s().-]*){7,}/i.test(s)) return null;
+  if (/\b\d+\s+(?:[NSEW]\.?\s+)?(?:[A-Z][a-z]+\s+){1,3}(?:St|Street|Ave|Avenue|Dr|Drive|Rd|Road|Ln|Lane|Ct|Court|Cir|Circle|Blvd|Boulevard|Way|Pl|Place)\b/.test(s)) return null;
+  return s;
 }
 
 async function allRows(table, query) {
@@ -105,19 +163,22 @@ async function allRows(table, query) {
 async function build() {
   const org = await resolveOrgId().catch(() => null);
   const scope = `org_id=${org ? `eq.${encodeURIComponent(org)}` : 'is.null'}`;
-  const [leadRows, formal, neighborhoods] = await Promise.all([
-    allRows('leads', `select=id,city,address,source,list,lists,preliminary_total:data->preliminary->total&${scope}&deleted_at=is.null&order=created_at.desc,id`),
+  const [leadRows, formal, written, neighborhoods] = await Promise.all([
+    allRows('leads', `select=id,city,address,source,list,lists,preliminary_total:data->preliminary->total,form_scope:data->job_scope&${scope}&deleted_at=is.null&order=created_at.desc,id`),
     allRows('lead_estimates', 'select=lead_id,total&status=neq.draft&voided_at=is.null&order=updated_at.desc,id'),
+    allRows('lead_scopes', 'select=lead_id,scope&order=lead_id'),
     restGet('nfip_claim_block_group', 'select=heat,geom_geojson&limit=1000'),
   ]);
   const rows = leadRows.filter((r) => r.source !== 'FSI map');
   const files = await latestEstimatePrices(rows.map((r) => r.id));
+  const scopes = new Map(written.map((w) => [w.lead_id, safeScope(w.scope)]));
   const totals = new Map();
   for (const f of formal) if (!totals.has(f.lead_id)) totals.set(f.lead_id, f.total);
 
   const leads = rows.map((r) => ({
     lead: leadCode(r.id),
     kind: kindOf(r),
+    scope: scopes.get(r.id) || formScope(r.form_scope),
     estimate: estimateOf(r, totals.get(r.id), files.get(r.id)),
     area: areaOf(r.city, r.address),
   }));
