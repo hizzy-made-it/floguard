@@ -15,7 +15,7 @@ export const FinalCTA = () => (
             One engineered system.<br />Years of quiet protection.
           </h2>
           <p className="mt-5 sm:mt-6 text-base sm:text-lg text-white/65 max-w-xl">
-            Free on-site assessment. Custom design. Invisible install. 15-year warranty-backed.
+            Free on-site assessment. Custom design. Invisible install. Ask about warranty coverage.
           </p>
         </Reveal>
       </div>

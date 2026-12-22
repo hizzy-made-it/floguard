@@ -10,7 +10,7 @@ import { fadeUp, EASE } from "../lib/animations";
 
 const trustPoints = [
   { icon: Star, label: "5.0 Google rating" },
-  { icon: ShieldCheck, label: "15-yr warranty-backed" },
+  { icon: ShieldCheck, label: "Custom drainage plan" },
   { icon: Clock, label: "24-hr response" },
   { icon: MapPin, label: "Central Florida local" },
 ];
@@ -139,7 +139,7 @@ export default function Contact() {
                 {[
                   "Custom-engineered for your soil, slope & water table",
                   "Clean install — your lawn is fully restored",
-                  "Backed by a 15-year warranty design",
+                  "Ask about warranty coverage for your project",
                   "Serving all of Central Florida",
                 ].map((x) => (
                   <li key={x} className="flex items-start gap-3 text-white/80">
