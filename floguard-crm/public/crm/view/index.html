@@ -1,6 +1,52 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>FloGuard</title></head>
-<body style="font:16px/1.5 system-ui;margin:15vh auto;max-width:28rem;padding:0 1rem">
-<h1>Limited view</h1><p>Your account now has a limited view of the CRM. It is being set up, so please check back soon.</p>
-</body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org; worker-src blob:; child-src blob:; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>Leads by area | FloGuard</title>
+  <link rel="icon" href="/crm/icons/icon-192.png">
+  <script src="/crm/js/00-theme.js"></script>
+  <link rel="stylesheet" href="/crm/css/tokens.css">
+  <link rel="stylesheet" href="/crm/vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="/crm/view/view.css">
+  <script defer src="/crm/vendor/maplibre-gl.js"></script>
+  <script defer src="/crm/view/view.js"></script>
+</head>
+<body>
+  <header>
+    <img src="/crm/logo.png" width="32" height="32" alt="">
+    <strong>FloGuard</strong>
+    <span id="who"></span>
+    <button id="signout" type="button">Sign out</button>
+  </header>
+  <main>
+    <p id="preview" class="notice" hidden>This is what limited accounts see. Yours has full access. <a href="/crm/">Back to the CRM</a></p>
+    <div class="top">
+      <h1>Leads by area</h1>
+      <label>Area <select id="area"><option value="">All areas</option></select></label>
+    </div>
+    <p id="status" role="status">Loading leads…</p>
+    <button id="retry" type="button" hidden>Try again</button>
+    <div id="content" class="cols" hidden>
+      <section aria-label="Leads">
+        <table>
+          <thead><tr><th scope="col">Lead</th><th scope="col">Area</th><th scope="col" class="num">Estimate</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+      <section aria-label="Map">
+        <div id="map"></div>
+        <div class="legend">
+          <span>Flood claims nearby, last 10 years</span>
+          <span class="scale"><i class="low"></i><i class="mid"></i><i class="high"></i></span>
+          <span>Fewer to more</span>
+        </div>
+        <p class="hint">Circles show how many leads an area has. Shading covers whole neighborhoods, not single homes.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

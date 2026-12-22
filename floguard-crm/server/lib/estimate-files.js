@@ -175,6 +175,29 @@ async function dashboard(bucket, offset) {
   return result;
 }
 
+/** Newest PDF's prices per lead, for the leads given. Prices only: titles and filenames can name people. */
+export async function latestEstimatePrices(leadIds) {
+  const wanted = new Set(leadIds);
+  const bucket = process.env.ACADEMY_STORAGE_BUCKET || 'floguard-academy';
+  const out = new Map();
+  const limit = 100;
+  for (let offset = 0; ; offset += limit) {
+    const folders = await rest('/storage/v1/object/list/' + encodeURIComponent(bucket), {
+      method: 'POST',
+      body: JSON.stringify({ prefix: 'estimate-index/', limit, offset, sortBy: { column: 'name', order: 'asc' } }),
+    });
+    if (!Array.isArray(folders)) throw unavailable();
+    const ids = folders.map((f) => f.name).filter((id) => isUuid(id) && wanted.has(id));
+    for (let i = 0; i < ids.length; i += 6) {
+      await Promise.all(ids.slice(i, i + 6).map(async (id) => {
+        const [newest] = (await list(bucket, id)).files;
+        if (newest) out.set(id, { first_price: newest.first_price, full_price: newest.full_price });
+      }));
+    }
+    if (folders.length < limit) return out;
+  }
+}
+
 async function readPdf(bucket, uid, file) {
   const bytes = await storageGetBytes(bucket, fileKey(uid, file));
   if (!bytes || bytes.length > MAX_BYTES || digest(bytes) !== file.id) throw unavailable();

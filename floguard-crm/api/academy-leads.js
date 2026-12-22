@@ -3,6 +3,8 @@
  *
  * POST body: { action, ... }. Full request/response contract: docs/handoff/C.md.
  *
+ * Limited accounts (server/lib/access.js) can use only `limited_view`: opaque leads, estimate, area.
+ *
  * Legacy actions (work on every backend, shapes unchanged for the browser + LeadAgent CLI):
  *   list | push | bulk_upsert | replace | prune_placeholders
  * Pipeline actions (Postgres backend only; 501 {error:'postgres_backend_required'} otherwise):
@@ -38,6 +40,7 @@ import { applyPlanToStoreLeads, planUpsert } from '../server/lib/leads-core.js';
 import { ESTIMATE_ACTIONS, runEstimateAction } from '../server/lib/estimates.js';
 import { FILE_ACTIONS, runEstimateFileAction } from '../server/lib/estimate-files.js';
 import { denyLimited, hasFullAccess } from '../server/lib/access.js';
+import { limitedView } from '../server/lib/limited-view.js';
 import { setCors, json, parseBody, rateLimit, clientIp } from '../server/lib/http.js';
 
 export const config = { maxDuration: 30 };
@@ -127,13 +130,24 @@ export default async function handler(req, res) {
   if (!viaSecret && !session) {
     return json(res, 401, { error: 'Sign in (or provide a valid sync secret) to use the leads store.' });
   }
-  if (!viaSecret && !hasFullAccess(session)) return denyLimited(res);
 
   const action = String(body.action || '').toLowerCase();
+  // The one leads action a limited account may use. Full accounts may preview it.
+  const wantsLimited = action === 'limited_view';
+  if (!viaSecret && !wantsLimited && !hasFullAccess(session)) return denyLimited(res);
   const actor = viaSecret ? String(body.actor || 'sync').slice(0, 80) : String(session.u || 'rep').slice(0, 80);
 
   try {
     const pipe = await getLeadsPipeline();
+    if (wantsLimited) {
+      if (!pipe) return json(res, 501, { error: 'postgres_backend_required' });
+      // Errors stay generic here: a storage or query message could carry an id or a path.
+      const view = await limitedView().catch((e) => {
+        console.error('[limited-view]', String(e?.message || e).slice(0, 200));
+        return null;
+      });
+      return view ? json(res, 200, { ok: true, ...view }) : json(res, 503, { error: 'limited_view_unavailable' });
+    }
     const wantsPaging = !!(body.since || body.cursor || body.limit);
 
     if (PIPELINE_ACTIONS.has(action) || ESTIMATE_ACTION_SET.has(action) || FILE_ACTIONS.has(action) || (action === 'list' && wantsPaging)) {

@@ -1,6 +1,13 @@
 {
   "headers": [
     {
+      "source": "/crm/view/:path*",
+      "headers": [
+        { "key": "Cache-Control", "value": "private, no-store" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }
+      ]
+    },
+    {
       "source": "/crm/estimates/:path*",
       "headers": [
         { "key": "Cache-Control", "value": "private, no-store" },
@@ -129,6 +136,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/crm/view/",
+      "destination": "/crm/view/index.html"
+    },
+    {
+      "source": "/crm/view",
+      "destination": "/crm/view/index.html"
+    },
     {
       "source": "/crm/estimates/",
       "destination": "/crm/estimates/index.html"

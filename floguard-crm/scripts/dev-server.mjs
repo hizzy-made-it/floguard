@@ -69,6 +69,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (p === '/crm/') p = '/crm/index.html';
+  if (p === '/crm/view/' || p === '/crm/view') p = '/crm/view/index.html';
   if (p === '/crm/estimates/' || p === '/crm/estimates') p = '/crm/estimates/index.html';
 
   const file = path.join(root, 'public', decodeURIComponent(p));
