@@ -88,7 +88,7 @@ const range = (low, high) => (low == null ? null : { low, high: high != null && 
 export function estimateOf(row, formal, file) {
   return range(money(formal), null)
     || range(money(file?.first_price) ?? money(file?.full_price), money(file?.full_price))
-    || range(money(row.preliminary_total), null);
+    || range(money(Number(row.preliminary_total) / 100), null); // the estimate engine counts in cents
 }
 
 async function allRows(table, query) {

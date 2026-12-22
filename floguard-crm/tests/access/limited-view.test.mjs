@@ -14,8 +14,8 @@ const { _resetLimitedView, areaOf, estimateOf, kindOf, leadCode } = await import
 const ID = (n) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
 const SECRET = ['Pat Example', '386-555-0100', 'pat@example.com', '12 Hidden Ln', 'Secretville', '29.111111', 'PDF for Pat'];
 const LEADS = [
-  { id: ID(1), city: 'PORT ORANGE', source: 'Website', list: 'SumpPump', lists: ['SumpPump'], preliminary_total: 900, name: SECRET[0], phone: SECRET[1], email: SECRET[2], address: SECRET[3], lat: 29.111111 },
-  { id: ID(2), city: 'Secretville', source: 'Phone', list: 'Pat Example', lists: null, preliminary_total: '4200' },
+  { id: ID(1), city: 'PORT ORANGE', source: 'Website', list: 'SumpPump', lists: ['SumpPump'], preliminary_total: 90000, name: SECRET[0], phone: SECRET[1], email: SECRET[2], address: SECRET[3], lat: 29.111111 },
+  { id: ID(2), city: 'Secretville', source: 'Phone', list: 'Pat Example', lists: null, preliminary_total: '420000' },
   { id: ID(3), city: '', source: 'Website', list: 'FrenchDrain', lists: [], preliminary_total: null },
   { id: ID(4), city: 'Port Orange', source: 'FSI map', list: 'FrenchDrain', name: 'Owner Name', address: '9 Parcel Way' },
 ];
@@ -91,4 +91,5 @@ test('area, kind and estimate fall back safely', () => {
   assert.equal(kindOf({ list: 'constructor' }), 'Drainage');
   assert.deepEqual(estimateOf({ preliminary_total: 900 }, 5000, { first_price: 1, full_price: 2 }), { low: 5000, high: 5000 });
   assert.equal(estimateOf({ preliminary_total: 'call Pat' }, 0, null), null);
+  assert.deepEqual(estimateOf({ preliminary_total: 277000 }, null, null), { low: 2770, high: 2770 }, 'cents, not dollars');
 });
