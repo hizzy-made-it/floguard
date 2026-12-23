@@ -9,16 +9,17 @@ Use the Railway **floguard-api → production → api → Variables** screen for
 | OpenAI | Existing Vercel OPENAI_API_KEY | The CRM proxies model work using the existing LEAD_FORWARD_SECRET. Check the worker log for FIELD_FLOW and the requested model. |
 | Email | Existing Railway RESEND_API_KEY and SENDER_EMAIL | Replies default to heath@hdconnex.com. Set FLOGUARD_REPLY_TO only if the monitored mailbox also changes. |
 | Google Voice alerts | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN | Enable Gmail API. Authorize the Google account receiving Voice alerts with gmail.readonly and offline access. Enable forwarding of missed calls, voicemails and texts to Gmail. |
-| Outlook | MS_CLIENT_ID, MS_CLIENT_SECRET, MS_REFRESH_TOKEN, MS_TENANT_ID | Register a confidential Microsoft application. Grant delegated Mail.Read and offline_access for the replying mailbox. Include Calendars.ReadWrite to offer automatic bookings. Tenant defaults to common. |
+| Outlook | MS_CLIENT_ID, MS_CLIENT_SECRET, MS_REFRESH_TOKEN, MS_TENANT_ID | Register a confidential Microsoft application. Grant delegated Mail.Read and offline_access for the replying mailbox. The connect link asks for Calendars.ReadWrite only while FG_VISIT_TIMES_ET is set. Tenant defaults to common. |
+| Delivery receipts | RESEND_WEBHOOK_SECRET, or RESEND_TRACKING_API_KEY | A send-only RESEND_API_KEY cannot read receipts, so follow-ups never start without one of these. Add a Resend webhook to /api/flow/resend for delivered, bounced, complained, failed and suppressed events, then save its signing secret. |
 | Twilio | TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER | Set the SMS-enabled US sender in E.164 format. Use the POST webhook below on the receiving number. Complete applicable sender registration. |
 | Higgsfield | HF_CREDENTIALS | One server credential in KEY_ID:KEY_SECRET format. A usable customer photograph is required. Missing access skips only the conceptual image. |
-| Calendar | FG_VISIT_TIMES_ET, FG_VISIT_MINUTES | Enter comma-separated weekday start times in 24-hour Eastern time. Default duration is 90 minutes including travel. Leave start times empty for requests only. FLOGUARD_BOOKING_URL optionally links to a separate scheduler. |
+| Calendar | FG_VISIT_TIMES_ET, FG_VISIT_MINUTES | Enter comma-separated weekday start times in 24-hour Eastern time. Default duration is 90 minutes including travel. After setting them, open /api/flow/oauth/microsoft/start once more so Outlook grants calendar access. Leave start times empty for requests only. FLOGUARD_BOOKING_URL optionally links to a separate scheduler. |
 
 Twilio inbound message webhook
 
 https://api-production-7170c0a5.up.railway.app/api/flow/twilio
 
-Configure SMS on the number that receives inbound texts. Google Voice alerts identify callers but do not authorize another number to text them. The workflow uses a known email for callers when possible and otherwise requests a callback. Only direct Twilio inbound SMS receives the automatic text response. It does not send an automatic text after a missed call alone.
+Configure SMS on the number that receives inbound texts. Google Voice alerts identify callers but do not authorize another number to text them. The workflow uses a known email for callers when possible and otherwise requests a callback. Only direct Twilio inbound SMS receives the automatic text response. It does not send an automatic text after a missed call alone. The form link goes only to leads still in the New stage. Anyone already contacted or quoted goes to the owner for a callback.
 
 For OAuth, register the exact redirect URI of your chosen OAuth client, complete an authorization code exchange for the intended mailbox and store the offline refresh token in Railway. A ChatGPT connector login does not grant the server ongoing mailbox access. The worker starts from activation time. It polls every minute and records message IDs. Do not point the Outlook monitor at an unrelated or general marketing inbox. Revoke both mailbox grants and remove the variables when decommissioning.
 
@@ -32,7 +33,7 @@ Open a lead and look under **Preliminary estimates**. Download the PDF, inspect 
 
 The worker uses FG_DAILY_LIMIT (default 50 analyses per rolling day). Set FG_REVIEW_ALL=1 to hold every new PDF for review. Redeploy after changing Railway variables. Provider errors retry with backoff. For unresolved failures inspect FLOW_RETRY and FLOW_INBOX logs. Investigate reserved form requests before manually resending. Do not replay an uncertain send.
 
-The CRM advances on email provider delivery confirmation. PDF link access records an open, not proof of reading an email attachment. Follow-ups at 2, 5 and 14 days require a healthy Outlook monitor. The 24-hour form reminder is email only. A reply, opt-out, booking, decline or budget acknowledgment stops follow-ups. External appointments must be marked booked in the CRM.
+The CRM advances on email provider delivery confirmation. PDF link access records an open, not proof of reading an email attachment. Follow-ups at 2, 5 and 14 days require a healthy Outlook monitor. The 24-hour form reminder is email only. A reply after the estimate is sent, an opt-out, booking, decline or budget acknowledgment stops follow-ups. External appointments must be marked booked in the CRM.
 
 ## Validation
 

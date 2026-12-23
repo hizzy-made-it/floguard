@@ -34,7 +34,7 @@ export function installFakeSupabase({ pipelineReady = true, uniqueParcel = true 
   function filterRows(rows, params) {
     let out = rows.slice();
     for (const [k, v] of params) {
-      if (['select', 'order', 'limit', 'offset', 'on_conflict'].includes(k)) continue;
+      if (['select', 'order', 'limit', 'offset', 'on_conflict'].includes(k) || k.startsWith('touch.')) continue;
       if (k === 'or') {
         const m = v.match(/^\(updated_at\.gt\.(.+?),and\(updated_at\.eq\.(.+?),id\.gt\.(.+?)\)\)$/);
         if (!m) throw new Error(`fake: unsupported or=${v}`);
@@ -141,6 +141,7 @@ export function installFakeSupabase({ pipelineReady = true, uniqueParcel = true 
       state.storage.set(key, init.body);
       return ok({ Key: key });
     }
+    if (url.pathname === '/api/flow/crm') return ok({ version: 'queued' }); // the estimate engine accepts the form
     const m = url.pathname.match(/^\/rest\/v1\/([a-z_]+)$/);
     if (!m) return new Response('{"message":"bad path"}', { status: 404 });
     const table = m[1];
@@ -151,7 +152,17 @@ export function installFakeSupabase({ pipelineReady = true, uniqueParcel = true 
     if (table === 'leads' && !state.pipelineReady && /stage|data|deleted_at|parcel_id/.test(params.get('select') || '')) {
       return new Response(JSON.stringify({ message: 'column leads.stage does not exist' }), { status: 400 });
     }
-    if (method === 'GET') return ok(filterRows(state.tables[table], params).map((r) => ({ ...r })));
+    if (method === 'GET') {
+      const rows = filterRows(state.tables[table], params).map((r) => ({ ...r }));
+      // The one embed the app uses: does this lead have a customer contact on record?
+      if ((params.get('select') || '').includes('touch:lead_activity(type)')) {
+        for (const r of rows) {
+          r.touch = state.tables.lead_activity
+            .filter((a) => a.lead_id === r.id && ['call', 'text', 'email', 'visit'].includes(a.type)).slice(0, 1).map(({ type }) => ({ type }));
+        }
+      }
+      return ok(rows);
+    }
     if (method === 'POST') {
       const body = JSON.parse(init.body);
       const arr = Array.isArray(body) ? body : [body];

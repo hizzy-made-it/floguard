@@ -109,7 +109,7 @@ test('update: drafts only; recomputes totals; conflict on stale updated_at', asy
   assert.equal(after.body.error, 'not_draft');
 });
 
-test('send: mints a 43-char token, sets valid_until, returns url + copy-ready message + links, moves stage, writes activity', async () => {
+test('send: mints a 43-char token, sets valid_until, returns url + copy-ready message + links, writes activity, leaves the stage alone', async () => {
   const c = await auth(api, { action: 'estimate_create', lead_id: L.id, line_items: [LINE()] });
   const draftToken = fake.tables.lead_estimates[0].public_token;
   const r = await auth(api, { action: 'estimate_send', estimate_id: c.body.estimate.id });
@@ -124,10 +124,11 @@ test('send: mints a 43-char token, sets valid_until, returns url + copy-ready me
   assert.ok(r.body.links.mailto.startsWith('mailto:mvega@example.org'));
   assert.ok(r.body.links.sms.startsWith('sms:3865550142'));
   assert.ok(r.body.warnings.includes('terms_placeholder'));
-  assert.equal(lead().stage, 'estimate_sent');
-  assert.equal(lead().pipeline_status, 'follow_up');
-  assert.equal(acts(L.id, 'estimate_sent').length, 1);
-  assert.equal(acts(L.id).filter((a) => a.type === 'stage_change' && a.meta.to === 'estimate_sent').length, 1);
+  // Preparing a link is not a delivery, so the pipeline stage waits for a real send.
+  assert.equal(lead().stage, 'contacted');
+  assert.equal(r.body.stage, null);
+  assert.equal(acts(L.id, 'proposal_link_prepared').length, 1);
+  assert.equal(acts(L.id).filter((a) => a.type === 'stage_change').length, 0);
   // nothing was emailed or texted: the only network traffic is the fake Supabase (PostgREST/Storage)
   assert.ok(fake.calls.every((x) => x.path.startsWith('/rest/v1/') || x.path.startsWith('/storage/v1/')));
 });
@@ -153,7 +154,7 @@ test('send: re-send keeps the same token (old link still works); valid_until can
   assert.equal(r.status, 200);
   assert.equal(fake.tables.lead_estimates[0].public_token, token);
   assert.equal(r.body.estimate.valid_until, later);
-  assert.equal(acts(L.id, 'estimate_resent').length, 1);
+  assert.equal(acts(L.id, 'proposal_link_prepared').length, 2);
 });
 
 test('void: link dies, reason required, accepted estimates cannot be voided, idempotent', async () => {
