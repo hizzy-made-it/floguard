@@ -107,7 +107,7 @@ export default function CaseStudies() {
   return (
     <>
       <Seo 
-        title="Before & After French Drain & Sump Pump Results | Central Florida | FloGuard" 
+        title="Before & After Drainage Projects in Florida | FloGuard" 
         description="Real Central Florida case studies: flooded yards and crawlspaces transformed by our French drain and sump pump systems. Drag to see the difference." 
         path="/case-studies" 
         jsonLd={{
@@ -136,6 +136,7 @@ export default function CaseStudies() {
 
       <section data-testid="case-studies-grid" className="section bg-background">
         <div className="container-fg">
+          <h2 className="sr-only">Drainage project results</h2>
           {/* filters - premium pills */}
           <div className="flex flex-wrap gap-3 mb-14">
             {CASE_FILTERS.map((f) => (

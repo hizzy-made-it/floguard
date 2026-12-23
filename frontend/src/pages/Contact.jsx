@@ -48,8 +48,8 @@ export default function Contact() {
   return (
     <>
       <Seo
-        title="Free French Drain & Sump Pump Assessment | Central Florida | FloGuard"
-        description="Get a free on-site drainage assessment for your flooded yard, wet crawlspace or foundation issues. Serving Daytona Beach, Port Orange, Orlando and Central Florida."
+        title="Free Drainage Assessment in Central Florida | FloGuard"
+        description="Request a free on-site drainage assessment for a flooded yard, wet crawl space or foundation moisture in Daytona Beach, Orlando and nearby cities."
         path="/contact"
         jsonLd={{
           "@context": "https://schema.org",
@@ -106,6 +106,7 @@ export default function Contact() {
           {/* Right: quiz */}
           <div className="lg:col-span-7">
             <motion.div variants={fadeUp} initial="hidden" animate="visible" transition={{ delay: 0.2 }}>
+              <h2 className="sr-only">Drainage assessment questions</h2>
               <AssessmentQuiz />
             </motion.div>
           </div>

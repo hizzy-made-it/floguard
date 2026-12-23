@@ -12,7 +12,7 @@ export default function About() {
   return (
     <>
       <Seo
-        title="About FloGuard | Local French Drain Experts | Central Florida"
+        title="About FloGuard | Central Florida Drainage Experts"
         description="Family-run Central Florida drainage contractor. Engineered French drain and sump pump systems for high water table homes in Daytona, Port Orange, and Orlando."
         path="/about"
         jsonLd={{

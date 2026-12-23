@@ -12,7 +12,7 @@ export const POSTS = [
     title: "Do You Need a Permit for a French Drain in Volusia County? What the Code Actually Says",
     seoTitle: "French Drain Permits in Volusia County, FL | FloGuard",
     seoDescription:
-      "Most single-family French drains in Volusia County are exempt from a stormwater permit — but your CITY may still have rules. City-by-city breakdown with the actual code sections.",
+      "Check when a French drain may need a permit in Volusia County. Compare county rules with city requirements before starting yard drainage work.",
     excerpt:
       "The county code exempts single-family residences from stormwater permitting — but Volusia County only governs unincorporated areas. If you live in Daytona Beach, Port Orange or Ormond Beach, your city's rules apply. Here's the breakdown, with the actual code sections cited.",
     category: "Local Rules",
@@ -70,7 +70,7 @@ export const POSTS = [
     title: "How Much Does a French Drain Cost in Daytona Beach? (2026 Local Guide)",
     seoTitle: "French Drain Cost Daytona Beach 2026 | FloGuard",
     seoDescription:
-      "Daytona Beach French drain + sump systems run $4,500–$12,000 installed. What coastal water tables, salt air, and beachside access do to the price — and what to ask any bidder.",
+      "Compare Daytona Beach French drain and sump pump costs. See how coastal water tables, salt air and beachside access can affect your estimate.",
     excerpt:
       "Coastal Daytona Beach is not priced like an inland lot. High tidal-influenced groundwater, salt-air pump requirements, and beachside access all move the number. Here's the honest local breakdown.",
     category: "Cost & Value",
@@ -117,7 +117,7 @@ export const POSTS = [
     title: "Why French Drains Fail in Florida: It's the Sand, Not the Age",
     seoTitle: "French Drain Not Working? Florida's Sand Problem | FloGuard",
     seoDescription:
-      "In Florida, French drains usually fail from fine-sand infiltration clogging the gravel and pipe — not roots or age. How to tell, why northern advice misleads, and when to repair vs. rebuild.",
+      "Learn how Florida sand can clog a French drain, how to spot signs of trouble and when a repair makes more sense than rebuilding the system.",
     excerpt:
       "Northern guides blame roots, silt and freeze damage. In Florida the killer is our own fine sand migrating into the system. Here's the failure mechanism, the symptoms timeline, and the honest repair-or-rebuild call.",
     category: "Drainage 101",
@@ -170,7 +170,7 @@ export const POSTS = [
     title: "How Much Does a French Drain Cost in Central Florida? (2026 Guide)",
     seoTitle: "French Drain Cost Central Florida 2026 | FloGuard",
     seoDescription:
-      "2026 pricing guide: French drain + sump systems in Central Florida cost $4,500–$12,000. What drives price, what’s included, and how to get an accurate free quote.",
+      "Compare 2026 French drain and sump pump costs in Central Florida. See what affects installation prices and what to ask before accepting a quote.",
     excerpt:
       "A clear, no-jargon breakdown of what a professional French drain + sump pump system really costs in the Daytona–Orlando corridor. Florida's high water table, flat terrain and intense storms make this one of the most effective protections available.",
     category: "Cost & Value",

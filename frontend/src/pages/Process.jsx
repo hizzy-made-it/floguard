@@ -23,7 +23,7 @@ export default function Process() {
     <>
       <Seo 
         title="How French Drains + Sump Pumps Work in Florida | FloGuard" 
-        description="Step-by-step explanation of French drain and sump pump systems for high water tables, flat lots, and heavy Florida rain. Engineered protection for Central Florida homes." 
+        description="See how French drains collect groundwater and sump pumps move it away from Central Florida homes on flat lots with high water tables." 
         path="/process" 
         image="/images/case4-after.webp"
         jsonLd={{
