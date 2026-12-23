@@ -12,7 +12,7 @@ export const CITIES = [
     intro:
       "Water pooling by the lanai after a downpour? A French drain can collect water moving through the soil. If runoff crosses the patio first, a surface inlet may be a better starting point. FloGuard checks both during a free Daytona Beach yard assessment.",
     deepDive:
-      "Daytona Beach’s proximity to the Halifax River and Atlantic means groundwater responds quickly to rain and tidal influence. Neighborhoods from Daytona Beach Shores through Holly Hill and South Daytona often see yards that stay wet for days, salt-air wear on outdoor equipment, and crawlspaces that never fully dry. We engineer French drains with proper filter fabric for coastal sands, corrosion-aware pump selections, and battery backup recommendations for hurricane outages. Discharge paths follow local stormwater rules so water leaves your foundation without creating a neighbor problem.",
+      "On a Daytona Beach lot, the key question is where collected water can go. A French drain collects water in the soil, but it still needs an outlet. A downhill route may allow gravity drainage. If the destination sits higher than the collection point, a pump may be part of the design. Where the water first appears, how long it stays and the available fall across the yard all affect the estimate.",
     problems: [
       "High water table saturating soil quickly near the coast",
       "Flooded yards and lanais after afternoon storms",
@@ -24,7 +24,8 @@ export const CITIES = [
     updated: "2026-12-22",
     faqs: [
       { q: "What should I photograph before a Daytona Beach drainage assessment?", a: "From a safe, dry spot, photograph where water first gathers, nearby downspouts and the edge of the patio or foundation. Take a second photo from the same spot the next day. How long the water stays helps distinguish fast surface runoff from soil that remains saturated." },
-      { q: "What drainage works best for coastal Daytona Beach homes?", a: "Most coastal lots need a French drain that intercepts groundwater plus a sump pump to lift water to a safe discharge — gravity alone rarely works on flat, high water table properties." },
+      { q: "What drainage works best for coastal Daytona Beach homes?", a: "Start with the source. Runoff pouring off a roof may call for downspout routing. Water crossing a patio may need surface collection. Persistent wet soil may point to a French drain. A site assessment checks the outlet before selecting equipment." },
+      { q: "How do I compare French drain estimates in Daytona Beach?", a: "Ask each installer to identify the collection area, proposed pipe route and discharge point. Compare the quoted length, gravel and filter fabric, any pump or electrical work, and who restores the lawn or pavers. Two quotes with the same price per foot may cover very different work." },
       { q: "Do salt air and storms affect sump pumps?", a: "Yes. We specify durable components, recommend sealed basins, check valves, and battery backup so the system survives outages during tropical weather." },
       { q: "How fast can FloGuard assess a Daytona Beach property?", a: "We typically schedule free on-site assessments within 24 hours and prioritize active flooding." },
       { q: "Is French drain installation disruptive on beachside lots?", a: "We plan access carefully, restore landscaping, and leave systems invisible under the lawn when finished." },
