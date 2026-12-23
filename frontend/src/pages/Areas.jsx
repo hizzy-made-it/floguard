@@ -14,8 +14,8 @@ export default function Areas() {
   return (
     <>
       <Seo
-        title="Areas We Serve | French Drain & Sump Pump Services Central Florida | FloGuard"
-        description="French drain and sump pump installation across Daytona Beach, Port Orange, Sanford, Orlando, New Smyrna and Central Florida. Free assessments in all service areas."
+        title="Central Florida Drainage Service Areas | FloGuard"
+        description="Find French drain and sump pump installation near you in Central Florida, from Daytona Beach to Orlando. Request a free assessment."
         path="/areas"
         jsonLd={{
           "@context": "https://schema.org",
@@ -41,6 +41,7 @@ export default function Areas() {
 
       <section className="section bg-background">
         <div className="container-fg">
+          <h2 className="sr-only">Cities we serve</h2>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {CITIES.map((c, i) => (
               <motion.div

@@ -104,7 +104,7 @@ export const SERVICES = [
     span: "wide",
     seoTitle: "French Drain Installation Central Florida | FloGuard",
     seoDescription:
-      "Professional exterior French drain installation for Central Florida homes. Filter fabric, clean gravel, and proper slope for high water tables. Free assessments in Daytona, Port Orange, Orlando.",
+      "Explore French drain installation for Central Florida homes with high water tables. Learn how filter fabric, gravel and slope keep water moving.",
     answerFirst:
       "An exterior French drain is a fabric-lined, gravel-filled trench with perforated pipe that intercepts groundwater and surface runoff before it reaches your foundation. In Central Florida’s high water table and flat lots, it is usually paired with a sump pump so water can be lifted to a safe discharge.",
     longContent: [
@@ -134,7 +134,7 @@ export const SERVICES = [
     image: IMAGES.case2Before,
     features: ["Automatic float-switch pumps", "Sealed basin + discharge line", "Battery / monitoring options"],
     span: "tall",
-    seoTitle: "Sump Pump Installation Florida | Crawlspace Drainage | FloGuard",
+    seoTitle: "Central Florida Sump Pump Installation | FloGuard",
     seoDescription:
       "Sump pump and interior drain installation for Florida crawlspaces and flat lots. Battery backup options for hurricanes. Free assessments across Central Florida.",
     answerFirst:

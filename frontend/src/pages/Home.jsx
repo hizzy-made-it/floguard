@@ -220,7 +220,7 @@ export default function Home() {
   return (
     <>
       <Seo
-        title="French Drain & Sump Pump Installation | Central Florida | FloGuard"
+        title="Central Florida French Drains & Sump Pumps | FloGuard"
         description="Stop flooded yards and foundation moisture in Central Florida. Custom French drains and sump pumps. Free assessments in Daytona, Port Orange, Orlando."
         path="/"
         image={IMAGES.heroPosterJpg}

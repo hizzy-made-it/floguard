@@ -31,9 +31,9 @@ export const FlowPath = ({ dark = false, activeIndex = -1 }) => (
                   0{i + 1}
                 </span>
               </div>
-              <h4 className={`mt-4 font-display text-lg tracking-tight transition-colors ${dark ? "text-white" : "text-brand-navy"} ${isActive ? 'text-brand-orange' : 'group-hover:text-brand-orange'}`}>
+              <h3 className={`mt-4 font-display text-lg tracking-tight transition-colors ${dark ? "text-white" : "text-brand-navy"} ${isActive ? 'text-brand-orange' : 'group-hover:text-brand-orange'}`}>
                 {node.label}
-              </h4>
+              </h3>
               <p className={`mt-1.5 text-sm leading-relaxed ${dark ? "text-white/55" : "text-brand-slate"}`}>
                 {node.desc}
               </p>

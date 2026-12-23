@@ -73,8 +73,8 @@ export default function Services() {
   return (
     <>
       <Seo 
-        title="French Drain & Sump Pump Services | Central Florida | FloGuard" 
-        description="Expert French drain installation, sump pumps, and yard drainage in Port Orange, Daytona, Orlando and Central Florida. Custom engineered systems for high water tables and heavy rain. Free assessments." 
+        title="Central Florida Yard Drainage Services | FloGuard" 
+        description="Compare French drains, sump pumps and yard grading for Central Florida homes. Get a free assessment for standing water and drainage issues." 
         path="/services" 
         jsonLd={{
           "@context": "https://schema.org",
