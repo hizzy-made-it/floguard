@@ -200,7 +200,7 @@ test('void: a voided estimate returns the same 404 and cannot be accepted', asyn
   const r = await pub(leadsApi, { action: 'proposal_accept', token, name: 'Marisol Vega', consent: true });
   assert.equal(r.status, 404);
   assert.equal(row().status, 'sent');
-  assert.equal(fake.tables.leads[0].stage, 'estimate_sent');
+  assert.equal(fake.tables.leads[0].stage, 'contacted');
 });
 
 test('decline: recorded with reason, idempotent, blocks later acceptance; accepted blocks decline', async () => {
@@ -217,7 +217,7 @@ test('decline: recorded with reason, idempotent, blocks later acceptance; accept
   const a = await pub(leadsApi, { action: 'proposal_accept', token, name: 'Marisol Vega', consent: true });
   assert.equal(a.status, 409);
   assert.equal(a.body.error, 'already_declined');
-  assert.equal(fake.tables.leads[0].stage, 'estimate_sent', 'decline does not move the stage');
+  assert.equal(fake.tables.leads[0].stage, 'contacted', 'decline does not move the stage');
 
   fake.tables.lead_estimates.length = 0;
   const { token: t2 } = await sentEstimate(api, L);

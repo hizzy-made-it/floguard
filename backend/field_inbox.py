@@ -1,5 +1,5 @@
 """Poll only new Google Voice notifications and Outlook service inquiries."""
-import asyncio, os, re, time
+import asyncio, html, os, re, time
 from datetime import datetime, timezone
 from email.utils import parseaddr
 from urllib.parse import quote
@@ -8,7 +8,14 @@ from field_flow import address, blocked, contact_keys, crm, digits, http, key, n
 FORM='https://floguardfl.com/contact'
 SMS='FloGuard: Thanks for reaching out. Please share your drainage issue and photos at '+FORM+' so we can prepare a preliminary estimate. Reply STOP to unsubscribe.'
 INVITE='Thanks for reaching out to FloGuard. Please complete our short assessment and add photos of the affected areas. We will use those details to prepare a preliminary estimate.\n\n'+FORM+'\n\nHeath | FloGuard\n(386) 259-0023'
-STOP=re.compile(r'\b(stop|unsubscribe|cancel|opt out|remove me|do not contact|not interested|stopall|quit)\b',re.I)
+# "Stop by Thursday", "stop the water" and "my pump quit" are service requests, not opt-outs.
+STOP=re.compile(r"""^\W*(?:please\s+)?(?:quit|stopall|end)\W*$
+    |^\W*stop\b(?!\s+(?:by|in|over|at|off|out|(?:the\s+)?(?:water|rain\w*|flood\w*|leak\w*|erosion))\b)
+    |\bplease\W+stop\W*$
+    |\bstop\s+(?:all\b|calling|texting|e-?mailing|messaging|contacting|sending|following|(?:the|these|your)\s+(?:calls|texts|e-?mails|messages|follow))
+    |\b(?:unsubscribe|opt(?:ing)?[ -]out|remove\ me|do\ not\ contact|don.t\ contact|not\ interested|no\ longer\ interested|cancel(?:s|l?ed|l?ing)?)\b""",re.I|re.X)
+# Our own auto-replies come back as inbound texts when two of our numbers reach each other.
+OWN=re.compile(r'^\W*(?:Your call is a priority to us\b.*HD Connex|FloGuard: Thanks for reaching out|Hi, it.s Heath with FloGuard\. Sorry we missed your call)',re.I|re.S)
 SERVICE=re.compile(r'drainage|french drain|standing water|sump pump|flooding|water intrusion|floguard',re.I)
 def sms_enabled():
     return bool(os.getenv('FG_SMS_ENABLED')=='1' and
@@ -31,34 +38,49 @@ def invitation_target(contact,state):
 def voice(subject,sender):
     sender=parseaddr(sender)[1].lower()
     if sender!='voice-noreply@google.com' and not sender.endswith(('@voice.google.com','@txt.voice.google.com')):return None
-    if not re.match(r'^(?:new |missed )?(?:voicemail|call|text message) from\b',subject,re.I):return None
+    if not re.match(r'^(?:new )?(?:missed call|voicemail|call|text message) from\b',subject,re.I):return None
     match=re.search(r'(?:\+?1[ .-]*)?\(?([2-9]\d{2})\)?[ .-]*(\d{3})[ .-]*(\d{4})',subject)
     if not match:return None
     return {'phone':''.join(match.groups()),'channel':'text' if 'text message' in subject.lower() else 'call'}
 
+def voice_text(snippet):
+    """Keep only what the caller said from a Google Voice alert."""
+    text=re.sub(r'^Google Voice\s*','',html.unescape(snippet or ''),flags=re.I).split('YOUR ACCOUNT')[0]
+    text=re.sub(r'To respond to this text message,.*$','',text,flags=re.I|re.S)
+    text=re.sub(r'\s*play message\s*$','',text,flags=re.I).strip()
+    if re.match(r'Hello\b.{0,80}\bYou missed a call from\b',text,re.I|re.S):return 'Missed call, no voicemail'
+    return text[:500]
+
+def wants_form(state):
+    """The form is for new inquiries. Anyone already contacted or quoted gets a person instead."""
+    return not blocked(state) and not state.get('form_at') and (state.get('stage') or 'new')=='new'
+
 async def inbound(flow,event,contact):
     ids=contact_keys(contact)
-    if not ids:return
+    msg=contact.get('message') or ''
+    if not ids or OWN.search(msg):return
     store=flow.db.form_requests
     active=await flow.jobs.find_one({'keys':{'$in':ids},'created':{'$gt':now()-30*DAY}})
     if active:
-        await flow.jobs.update_many({'keys':{'$in':ids}},{'$set':{'stop':True,'status':'Customer replied','dirty':True}})
-    msg=contact.get('message','')
+        # A reply ends follow-ups. An estimate that has not gone out yet must stay approvable.
+        await flow.jobs.update_many({'keys':{'$in':ids},'mail':{'$exists':True}},{'$set':{'stop':True,'status':'Customer replied','dirty':True}})
     if STOP.search(msg.splitlines()[0] if msg else ''):
         await flow.block(ids)
+        await flow.send(flow.reply,'FloGuard | A customer asked to stop or cancel','Automatic messages to this contact are off. Contact: '+(contact.get('phone') or contact.get('email') or '')+'\nMessage: '+msg[:300],event+'-stop')
         return
+    # Save every message first, so a second call or a reply is never lost.
+    lead=await crm('inquiry',contact=contact,message_id=event)
     if active or await flow.db.flow_blocks.find_one({'_id':{'$in':ids}}):return
     prior=await store.find_one({'keys':{'$in':ids},'created':{'$gt':now()-DAY}})
     retry=prior and not prior.get('sms') and prior['_id']==event and prior.get('status')=='reserved' and not prior.get('closed')
     if prior and not retry and not (prior.get('status')=='callback' and contact['channel']=='sms' and sms_enabled()):
         if prior['_id']!=event:await store.update_one({'_id':prior['_id']},{'$set':{'closed':True}})
         return
-    lead=await crm('inquiry',contact=contact,message_id=event)
     state=await crm('state',lead_id=lead['id'])
     if blocked(state) or state.get('form_at'):return
     channel=contact['channel']
-    allow_sms=channel=='sms' and sms_enabled() and not state.get('phone_dnc')
-    target=invitation_target(contact,state)
+    allow_sms=channel=='sms' and sms_enabled() and not state.get('phone_dnc') and wants_form(state)
+    target=invitation_target(contact,state) if wants_form(state) else ''
     if target and await flow.db.flow_blocks.find_one({'_id':'e:'+key(address(target))}):return
     status='callback'
     if retry:
@@ -113,8 +135,7 @@ async def poll(flow,provider):
                 h={x['name'].lower():x['value'] for x in item['payload']['headers']}
                 contact=voice(h.get('subject',''),h.get('from',''))
                 if contact:
-                    detail=re.sub(r'^Google Voice\s*','',item.get('snippet',''),flags=re.I)
-                    events.append((event,{**contact,'message':detail.split('YOUR ACCOUNT')[0][:500]}))
+                    events.append((event,{**contact,'message':voice_text(item.get('snippet'))}))
             if not data.get('nextPageToken'):break
             params['pageToken']=data['nextPageToken']
     else:
@@ -151,6 +172,6 @@ async def reminders(flow):
     row=await flow.db.form_requests.find_one({'closed':{'$ne':True},'status':'email','remind':{'$lte':now()},'created':{'$gt':now()-2*DAY}})
     if row:
         state=await crm('state',lead_id=row['lead'])
-        if address(row['target'])==address(state.get('email')) and not await flow.db.flow_blocks.find_one({'_id':{'$in':row['keys']}}) and not blocked(state) and not state.get('form_at') and not await flow.jobs.find_one({'keys':{'$in':row['keys']}}):
+        if address(row['target'])==address(state.get('email')) and not await flow.db.flow_blocks.find_one({'_id':{'$in':row['keys']}}) and wants_form(state) and not await flow.jobs.find_one({'keys':{'$in':row['keys']}}):
             await flow.send(row['target'],'A reminder about your FloGuard assessment',INVITE,row['_id']+'-reminder')
         await flow.db.form_requests.update_one({'_id':row['_id']},{'$set':{'closed':True}})

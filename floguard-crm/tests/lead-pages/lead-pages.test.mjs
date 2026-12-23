@@ -26,6 +26,7 @@ process.env.RESEND_API_KEY = 'rk';
 
 const store = new Map();
 const calls = [];
+const crmLeads = [];
 let gis = { census: true, parcel: true, aerial: true, elev: true };
 
 function res(status, body, type = 'application/json') {
@@ -41,6 +42,14 @@ function res(status, body, type = 'application/json') {
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
   calls.push({ host: u.host, path: u.pathname, init });
+  if (u.host === 'sb.test' && u.pathname.startsWith('/rest/v1/')) {
+    if (!u.pathname.endsWith('/leads')) return res(404, { code: 'PGRST205' });
+    const id = u.searchParams.get('id')?.replace('eq.', '');
+    const found = crmLeads.filter((l) => !id || l.id === id);
+    if (init.method === 'POST') { crmLeads.push(...JSON.parse(init.body)); return res(201, []); }
+    if (init.method === 'PATCH') return res(200, found.map((l) => Object.assign(l, JSON.parse(init.body))));
+    return res(200, found);
+  }
   if (u.host === 'sb.test') {
     const key = decodeURIComponent(u.pathname.replace('/storage/v1/object/', ''));
     if (!init.method || init.method === 'GET') return store.has(key) ? res(200, store.get(key), 'application/octet-stream') : res(404, '{}');
@@ -54,9 +63,9 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.pathname.endsWith('/exportImage') || u.pathname.endsWith('/export')) {
     if (!gis.aerial) return res(500, 'down', 'text/plain');
     const [xmin, ymin, xmax, ymax] = u.searchParams.get('bbox').split(',').map(Number);
-    return res(200, { href: 'https://img.test/out.jpg', extent: { xmin, ymin, xmax, ymax }, width: 1200, height: 675 });
+    return res(200, { href: `${u.origin}/out.jpg`, extent: { xmin, ymin, xmax, ymax }, width: 1200, height: 675 });
   }
-  if (u.host === 'img.test') return res(200, AERIAL, 'image/jpeg');
+  if (u.pathname === '/out.jpg') return res(200, AERIAL, 'image/jpeg');
   if (u.pathname.endsWith('/getSamples')) {
     if (!gis.elev) return res(200, { error: { code: 500 } });
     const geom = JSON.parse(new URLSearchParams(init.body).get('geometry'));
@@ -64,6 +73,7 @@ globalThis.fetch = async (url, init = {}) => {
     const samples = geom.points.map(([x, y], i) => ({ locationId: i, value: String(2.9 + (x + 80.9766) * 900 + Math.abs(y - 29.11326) * 300) }));
     return res(200, { samples });
   }
+  if (u.pathname === '/api/flow/crm') return res(200, { version: 'queued' });
   if (u.host === 'api.resend.com') return res(200, { id: 'em_1' });
   throw new Error(`unexpected fetch ${url}`);
 };

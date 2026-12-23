@@ -21,6 +21,11 @@ class HideAuthQuery(logging.Filter):
 
 logging.getLogger('uvicorn.access').addFilter(HideAuthQuery())
 
+def microsoft_scope():
+    # Booking writes to the calendar, so ask for it only once visit times are set.
+    scope='offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read'
+    return scope+(' https://graph.microsoft.com/Calendars.ReadWrite' if os.getenv('FG_VISIT_TIMES_ET','').strip() else '')
+
 def routes(flow):
     r=APIRouter(prefix='/flow')
     jobs=flow.jobs
@@ -43,7 +48,7 @@ def routes(flow):
         return dict(client=client, password=password, redirect=ROOT+'/oauth/'+provider+'/callback',
                     auth='https://accounts.google.com/o/oauth2/v2/auth' if google else ms+'authorize',
                     token='https://oauth2.googleapis.com/token' if google else ms+'token',
-                    scope='https://www.googleapis.com/auth/gmail.readonly' if google else 'offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read',
+                    scope='https://www.googleapis.com/auth/gmail.readonly' if google else microsoft_scope(),
                     account='heathtroutman3@gmail.com' if google else 'heath@hdconnex.com',
                     dbid='gmail' if google else 'outlook')
 
