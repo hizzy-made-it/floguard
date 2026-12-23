@@ -1,3 +1,4 @@
+import DrainageCheck from "./DrainageCheck";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Minus, Check, ArrowUpRight } from "lucide-react";
@@ -180,6 +181,7 @@ export default function Services() {
         </div>
       </section>
 
+        <DrainageCheck />
       <FinalCTA />
     </>
   );
