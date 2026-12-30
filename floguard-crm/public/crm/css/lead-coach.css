@@ -212,3 +212,7 @@
 }
 @media (max-width:360px){ .lc-foot .btn{padding:0 10px;font-size:var(--fs-14)} .lc-say{font-size:19px} }
 @media print{ .lc{display:none!important} }
+
+/* Won / lost form: the extra questions fold away on a phone. */
+.co-more{box-shadow:none;margin-bottom:0}
+.co-more-body{padding:0 14px 14px}

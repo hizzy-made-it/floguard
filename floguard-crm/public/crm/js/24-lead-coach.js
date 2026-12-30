@@ -243,7 +243,7 @@ function footHtml(card, cards, l){
  const push=COACH.pushback(S.step, ctxOf(l).variant).length&&cards[0].id!=='blocked'?'<button type="button" class="btn" data-lc="push">They push back</button>':'';
  if(S.i>=cards.length-1) return back;
  const waiting=card.acts&&card.acts[0]==='call'&&FG.phone.best(l)&&!S.dialed;
- return back+push+'<button type="button" class="btn'+(waiting?'':' p')+' lc-go" data-lc="next">'+(S.i===0&&waiting?'Skip':'Next')+'</button>';
+ return back+push+'<button type="button" class="btn'+(waiting&&!c.list?'':' p')+' lc-go" data-lc="next">'+(S.i===0&&waiting&&!c.list?'Skip':'Next')+'</button>';
 }
 function resultHtml(l){
  const r=S.result, next=C.stepOf(l), t=FG.tasks.of(l);

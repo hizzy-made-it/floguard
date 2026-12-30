@@ -808,11 +808,13 @@ FG.tasks.readEditor=function(root, prefix){
 /* ---------------- close-out (Won / Lost) -> lead_outcomes ---------------- */
 FG.closeout={};
 const WATER_WHERE=[['yard','Yard'],['crawlspace','Crawlspace'],['slab_edge','Slab edge'],['driveway','Driveway'],['patio','Patio'],['garage','Garage'],['pool_deck','Pool deck'],['street_side','Street side'],['other','Other']];
+/** What the rep ticked at the visit, in the words lead_outcomes uses. */
+const COACH_WHERE={'Front yard':'yard','Back yard':'yard','Side yard':'yard','Against the house':'slab_edge','Driveway':'driveway','Patio or lanai':'patio','Pool deck':'pool_deck','Crawlspace':'crawlspace'};
 FG.closeout.leadKey=function(l){ return l.uuid || (leadKeyOf(l)+'|'+normAddrKey(l.address)); };
 /** Resolves {status, amount, package, ...} or null when cancelled. */
 FG.closeout.open=function(l, stage){
  return new Promise(function(res){
-  const won=stage==='won';
+  const won=stage==='won', phone=window.matchMedia('(max-width:820px)').matches, seen=l.coach_log&&l.coach_log.a&&l.coach_log.a.where||[];
   let done=false;
   const body=document.createElement('div');
   body.innerHTML='<p class="hint">'+(won?'Close this lead as <b>won</b>.':'Close this lead as <b>lost</b>.')+' The result feeds the flood-score calibration (lead outcomes), so record what you actually saw on site.</p>'+
@@ -823,11 +825,13 @@ FG.closeout.open=function(l, stage){
       '<div><label class="fg-lbl" for="coPackage">Package</label><input id="coPackage" type="text" value="'+h(l.package||'')+'" placeholder="e.g. French drain 60 ft"></div>'
     : '<div><label class="fg-lbl" for="coStatus">Result</label><select id="coStatus"><option>Not interested</option><option>Do not contact</option></select></div>'+
       '<div><label class="fg-lbl" for="coReason">Reason</label><select id="coReason"><option value="">Pick one…</option><option>Price</option><option>No water problem</option><option>Went with another company</option><option>DIY</option><option>Not the owner / renter</option><option>No response</option><option>Other</option></select></div>')+
+   '</div>'+
+   '<details class="disclosure co-more mt-2"'+(phone?'':' open')+'><summary>'+FG.icon('chevron-down','chev')+'What you saw on site</summary><div class="co-more-body"><div class="grid-2">'+
    '<div><label class="fg-lbl" for="coAssessed">Assessed on</label><input id="coAssessed" type="date"></div>'+
    '<div><label class="fg-lbl" for="coWater">Standing water confirmed?</label><select id="coWater"><option value="">Not checked</option><option value="true">Yes</option><option value="false">No</option></select></div>'+
    '</div>'+
-   '<fieldset class="co-where"><legend class="fg-lbl">Where was the water?</legend><div class="co-where-grid">'+WATER_WHERE.map(function(w){ return '<label class="co-chk"><input type="checkbox" value="'+w[0]+'">'+w[1]+'</label>'; }).join('')+'</div></fieldset>'+
-   '<label class="fg-lbl" for="coNotes">Notes</label><textarea id="coNotes" rows="2" placeholder="Anything the model should know"></textarea>';
+   '<fieldset class="co-where"><legend class="fg-lbl">Where was the water?</legend><div class="co-where-grid">'+WATER_WHERE.map(function(w){ return '<label class="co-chk"><input type="checkbox" value="'+w[0]+'"'+(seen.some(function(x){ return COACH_WHERE[x]===w[0]; })?' checked':'')+'>'+w[1]+'</label>'; }).join('')+'</div></fieldset>'+
+   '<label class="fg-lbl" for="coNotes">Notes</label><textarea id="coNotes" rows="2" placeholder="Anything the model should know"></textarea></div></details>';
   FG.modal({
    title:(won?'Mark won · ':'Mark lost · ')+(l.name||'lead'), body:body, size:'md', className:'fg-closeout',
    actions:[
