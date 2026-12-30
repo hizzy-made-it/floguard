@@ -301,6 +301,7 @@ FG.sync.takeServerCopy=takeServerCopy;
 /**
  * Apply `fields` to the lead now (local first, always), then in server mode send one `patch`
  * with the updated_at we hold. 409: take the server copy, re-apply this edit, resend once.
+ * opts.rebase(serverLead) returns the fields to resend, for a value that has to be merged into the server's copy.
  * Resolves {ok, local, lead}.
  */
 FG.sync.patch=async function(l, fields, opts){
@@ -323,6 +324,7 @@ FG.sync.patch=async function(l, fields, opts){
   const srv=res.data.lead;
   const changedElsewhere=VISIBLE_FIELDS.some(function(k){ return !(k in fields) && !sameJson(srv[k]==null?null:srv[k], l[k]==null?null:l[k]) && !(srv[k]==null && (l[k]===''||l[k]==null)); });
   takeServerCopy(l, srv);
+  if(opts.rebase) fields=opts.rebase(srv);
   Object.keys(fields).forEach(function(k){ if(fields[k]===null) delete l[k]; else l[k]=fields[k]; });
   res=await send(srv.updated_at, opts.confirmDncClear);
   if(!res.ok) FG.toast('This lead changed on another device and your edit could not be saved. Reload the lead and try again.', {kind:'err'});

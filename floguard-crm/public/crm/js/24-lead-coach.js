@@ -14,7 +14,8 @@ const h=FG.h;
 const C=FG.coach={};
 const LS_RESUME='fg_coach_resume_v1';
 const PHONE=window.matchMedia('(max-width:820px)');
-let paused=null; // where they were when they stepped out to the estimate or the AI chat
+let paused=null, pausedT=0; // where they were when they stepped out to the estimate or the AI chat
+const PAUSE_MS=45*60000;
 let S=null; // {id, step, i, dir, end, dialed, edits, dirty, busy, saveT, prev, result}
 let saving=Promise.resolve(); // coach saves go one at a time, so an older one can never land last
 
@@ -74,12 +75,20 @@ function flush(s){
  return queueSave(async function(){
   const l=FG.leadById(s.id); if(!l||!s.dirty) return;
   s.dirty=false;
-  await FG.sync.patch(l, {coach_log:logOf(l, s)});
+  const fields=function(from){ return {coach_log:COACH.withEdits(from.coach_log, s.edits)}; };
+  await FG.sync.patch(l, fields(l), {rebase:fields}); // another device saved first: these edits go on top of its copy
  });
 }
 function remember(){
- try{ if(S&&!S.result) sessionStorage.setItem(LS_RESUME, JSON.stringify({id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now()})); else sessionStorage.removeItem(LS_RESUME); }catch(e){}
+ const r=S?(S.result?null:{id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now()}):paused;
+ try{ if(r) sessionStorage.setItem(LS_RESUME, JSON.stringify(r)); else sessionStorage.removeItem(LS_RESUME); }catch(e){}
 }
+/** They never came back to say how a call went: keep it on the lead as an attempt, like Skip in the call log. */
+function logAttempt(r){
+ const l=r&&r.dialed?FG.leadById(r.id):null; if(!l) return;
+ FG.activity.log(l, {type:'call', direction:'outbound', outcome:'attempted', body:'Called '+r.dialed.number, meta:{number:r.dialed.number}});
+}
+function dropPaused(){ clearTimeout(pausedT); const r=paused; paused=null; logAttempt(r); if(!S) remember(); }
 
 /* ---------------- shell ---------------- */
 const root=document.createElement('div');
@@ -99,10 +108,10 @@ C.isOpen=function(){ return !!S; };
 C.open=function(l, opts){
  opts=opts||{};
  l=l&&FG.leadById(l.id); if(!l) return;
- if(!opts.step && paused && paused.id===l.id && Date.now()-paused.at<45*60000) opts=paused;
- paused=null;
+ if(!opts.step && paused && paused.id===l.id && Date.now()-paused.at<PAUSE_MS){ opts=paused; paused=null; clearTimeout(pausedT); }
+ else dropPaused();
  const step=opts.step||C.stepOf(l);
- S={id:l.id, step:step, i:opts.i||0, dir:1, end:null, dialed:opts.dialed||null, edits:{a:{}, t:{}}, dirty:false, busy:false, prev:document.activeElement, result:null};
+ S={id:l.id, step:step, i:opts.i||0, dir:1, end:null, dialed:opts.dialed||null, edits:{a:{}, t:{}, done:{}}, dirty:false, busy:false, prev:document.activeElement, result:null};
  root.hidden=false;
  panel.setAttribute('aria-busy', false);
  document.documentElement.classList.add('lc-open');
@@ -111,7 +120,12 @@ C.open=function(l, opts){
  setTimeout(function(){ panel.focus({preventScroll:true}); }, 0);
 };
 /** Step out without ending the call: opening the coach again on this lead picks up here. */
-function pause(){ if(!S) return; paused={id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now()}; S.dialed=null; C.close(); }
+function pause(){
+ if(!S) return;
+ paused={id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now(), paused:true};
+ clearTimeout(pausedT); pausedT=setTimeout(dropPaused, PAUSE_MS);
+ S.dialed=null; C.close();
+}
 C.close=function(){
  if(!S) return;
  // While the ending is being saved, finish() carries on by itself and logs the call.
@@ -259,7 +273,8 @@ function resultHtml(l){
  const go=r.step!==next&&next!=='check';
  return '<div class="lc-done" role="status"><span class="lc-tick">'+FG.icon('check')+'</span><h2 id="lcTitle">'+h(r.label)+'</h2>'+
   (t?'<p>'+h('Next: '+(t.note||FG.TASK_LABEL[t.type])+', '+dueText(t.due_at)+'.')+'</p>':'<p>Nothing left to do here.</p>')+
-  '<p class="lc-tip">Saved to this lead.'+(r.text?'':' Nothing was sent to the customer.')+'</p>'+
+  (r.unsent?'<div class="lc-miss">'+FG.icon('triangle-alert')+'<div><b>Only saved on this device</b><span>The CRM could not take it just now.</span><button type="button" class="btn btn--sm" data-lc="resend">Try again</button></div></div>'
+   :'<p class="lc-tip">Saved to this lead.'+(r.text?'':' Nothing was sent to the customer.')+'</p>')+
   '<div class="lc-acts"><button type="button" class="btn p" data-lc="close">Done</button>'+(go?'<button type="button" class="btn" data-lc-step="'+next+'">See '+h(COACH.STEP[next].title.toLowerCase())+'</button>':'')+'</div></div>';
 }
 
@@ -274,51 +289,68 @@ function defaultDue(e){
  return FG.at(days, e.next.hour);
 }
 function setBusy(s, on){ s.busy=on; if(S===s||!S) panel.setAttribute('aria-busy', on); }
-async function finish(){
- const s=S, l=lead(), e=S.end; if(!l||!e||s.busy) return;
+/**
+ * Record how the step ended. The whole ending waits its turn in the save queue, and the log and the next
+ * action go to the server together, so an earlier ending can never land on top of a later one.
+ */
+function finish(){
+ const s=S, l=lead(), e=S.end; if(!l||!e||s.busy) return saving;
  // The coach can be closed, or opened on another lead, while this waits for the server: use s, not S, from here on.
  const step=s.step, dialed=s.dialed, note=(s.note||'').trim(), due=e.next?s.due||defaultDue(e):null;
- let saved=false;
+ clearTimeout(s.saveT);
  setBusy(s, true);
- try{
-  clearTimeout(s.saveT);
-  await saving;
-  const ctx=ctxOf(l); ctx.a=logOf(l, s).a;
-  const p=dialed?{number:dialed.number}:FG.phone.best(l)||FG.phone.primary(l);
-  const number=p?p.number:'';
-  if(e.dnc){
-   const ok=await FG.confirm({title:'Mark as Do Not Call?', message:(number?number+' will':'This lead will')+' be blocked from calls and texts in the CRM for everyone.', confirmLabel:'Mark Do Not Call', danger:true});
-   if(!ok) return;
-   if(number) await FG.phone.markDnc(l, number);
+ return queueSave(async function(){
+  let saved=false;
+  try{
+   const ctx=ctxOf(l); ctx.a=logOf(l, s).a;
+   const p=dialed?{number:dialed.number}:FG.phone.best(l)||FG.phone.primary(l);
+   const number=p?p.number:'';
+   if(e.dnc){
+    const ok=await FG.confirm({title:'Mark as Do Not Call?', message:(number?number+' will':'This lead will')+' be blocked from calls and texts in the CRM for everyone.', confirmLabel:'Mark Do Not Call', danger:true});
+    if(!ok) return;
+    if(number) await FG.phone.markDnc(l, number);
+   }
+   const move=e.stage&&(!e.from||e.from.indexOf(FG.stageOf(l))>=0)&&FG.stageOf(l)!==e.stage;
+   if(move && !(await FG.setStage(l, e.stage, {via:'coach', quiet:true})) && FG.stageOf(l)!==e.stage) return;
+   if(!e.stage && (e.outcome==='no_answer'||e.outcome==='left_vm')) await FG.outcome.applyEffects(l, e.outcome, number);
+   if(e.done) s.edits.done[e.done]=new Date().toISOString();
+   if(e.undone) s.edits.done[e.undone]=undefined;
+   s.dirty=false;
+   const fields=function(from){
+    const f={coach_log:COACH.withEdits(from.coach_log, s.edits), next_action:e.next?{type:e.next.type, due_at:due, note:e.next.note+(note?'. '+note:'')}:null};
+    // The old follow-up date shows again as soon as there is no next action, so it goes with this ending.
+    if(from.next_follow_up_at) f.next_follow_up_at='';
+    return f;
+   };
+   const send=async function(){ const r=await FG.sync.patch(l, fields(l), {rebase:fields}); FG.tasks.reload(); return r.ok; };
+   const ok=await send();
+   const sum=COACH.summary(step, ctx);
+   const type=(step==='visit')?'visit':(e.outcome?'call':'note');
+   FG.activity.log(l, {type:type, direction:type==='call'?'outbound':undefined, outcome:type==='call'?e.outcome:'', body:[COACH.STEP[step].title+': '+e.label, sum, note].filter(Boolean).join(' · '), meta:number&&type==='call'?{number:number}:{}});
+   saved=true;
+   s.dialed=null; s.end=null; s.note=''; s.result={step:step, label:e.label, text:!!e.text, unsent:!ok, send:send};
+   FG.repaint(); if(FG.drawer) FG.drawer.refreshIfOpen(l);
+   if(S===s){ paint(); panel.focus({preventScroll:true}); }
+   else if(ok) FG.toast(e.label+'. Saved to '+(l.name||'this lead')+'.', {kind:'ok'});
+   else FG.toast('"'+e.label+'" for '+(l.name||'this lead')+' is only saved on this device so far.', {kind:'err'});
+  } finally {
+   setBusy(s, false);
+   if(S!==s&&!saved){
+    flush(s);
+    FG.toast('"'+e.label+'" was not saved for '+(l.name||'this lead')+'. Open the coach and try again.', {kind:'err'});
+    if(dialed&&!S) FG.outcome.open(l, dialed.number, dialed.kind);
+   }
   }
-  const move=e.stage&&(!e.from||e.from.indexOf(FG.stageOf(l))>=0)&&FG.stageOf(l)!==e.stage;
-  if(move && !(await FG.setStage(l, e.stage, {via:'coach', quiet:true})) && FG.stageOf(l)!==e.stage) return;
-  if(!e.stage && (e.outcome==='no_answer'||e.outcome==='left_vm')) await FG.outcome.applyEffects(l, e.outcome, number);
-  const log=logOf(l, s), at=new Date().toISOString();
-  if(e.done) log.done[e.done]=at;
-  if(e.undone) delete log.done[e.undone];
-  s.dirty=false;
-  const fields={coach_log:log};
-  // The old follow-up date shows again as soon as there is no next action, so it goes with this ending.
-  if(l.next_follow_up_at) fields.next_follow_up_at='';
-  await queueSave(function(){ return FG.sync.patch(l, fields); });
-  if(e.next) await FG.tasks.setNext(l, {type:e.next.type, due_at:due, note:e.next.note+(note?'. '+note:'')});
-  else if(FG.tasks.of(l)) await FG.tasks.setNext(l, null);
-  const sum=COACH.summary(step, ctx);
-  const type=(step==='visit')?'visit':(e.outcome?'call':'note');
-  FG.activity.log(l, {type:type, direction:type==='call'?'outbound':undefined, outcome:type==='call'?e.outcome:'', body:[COACH.STEP[step].title+': '+e.label, sum, note].filter(Boolean).join(' · '), meta:number&&type==='call'?{number:number}:{}});
-  saved=true;
-  s.dialed=null; s.end=null; s.note=''; s.result={step:step, label:e.label, text:!!e.text};
-  if(S===s){ paint(); panel.focus({preventScroll:true}); }
-  else { FG.repaint(); if(FG.drawer) FG.drawer.refreshIfOpen(l); FG.toast(e.label+'. Saved to '+(l.name||'this lead')+'.', {kind:'ok'}); }
- } finally {
-  setBusy(s, false);
-  if(S!==s&&!saved){
-   flush(s);
-   FG.toast('"'+e.label+'" was not saved for '+(l.name||'this lead')+'. Open the coach and try again.', {kind:'err'});
-   if(dialed&&!S) FG.outcome.open(l, dialed.number, dialed.kind);
-  }
- }
+ });
+}
+/** The server refused the ending: send the same log and next action again, without moving or logging the lead twice. */
+function resend(){
+ const s=S, r=s.result; if(!r||!r.unsent||s.busy) return;
+ setBusy(s, true);
+ queueSave(async function(){
+  try{ r.unsent=!(await r.send()); }
+  finally{ setBusy(s, false); if(S===s&&s.result===r){ paint(); panel.focus({preventScroll:true}); } }
+ });
 }
 
 /* ---------------- "They push back" ---------------- */
@@ -392,6 +424,7 @@ root.addEventListener('click', async function(e){
  else if(k==='toend'){ S.i=99; S.dir=1; paint(); }
  else if(k==='push') openPush();
  else if(k==='save') finish();
+ else if(k==='resend') resend();
 });
 /** Repaint the picker without losing the scroll position or the focused chip. */
 function repick(sel){ const y=body.scrollTop; paint(); body.querySelector('.lc-card')?.removeAttribute('data-dir'); body.scrollTop=y; body.querySelector(sel)?.focus({preventScroll:true}); }
@@ -411,12 +444,13 @@ document.addEventListener('keydown', function(e){
  if(!S||FG.modalOpen()) return;
  if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); C.close(); return; }
  // Shift+Tab from the panel itself goes round to the last button, not out behind the coach.
- if(e.key==='Tab'&&e.shiftKey&&document.activeElement===panel){ const f=FG.focusables(panel); if(f.length){ e.preventDefault(); f[f.length-1].focus(); } return; }
+ if(e.key==='Tab'&&e.shiftKey&&document.activeElement===panel){ const f=FG.focusables(panel); if(f.length){ e.preventDefault(); f[f.length-1].focus(); } e.stopPropagation(); return; }
  FG.trapTab(panel, e);
+ e.stopPropagation(); // the Leads page has its own one-key shortcuts behind this
 }, true);
 async function doAct(a, l){
  if(a==='maps'){ launchUri('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(l.address?[l.address,l.city].filter(Boolean).join(', '):(l.name||'')+' '+(l.city||'')+' FL')); return; }
- if(a==='estimates'){ const id=l.id; await flush(); pause(); openProfile(id); setTimeout(function(){ document.getElementById('pfEstimateFiles')?.scrollIntoView({block:'start'}); }, 60); return; }
+ if(a==='estimates'){ const s=S, id=l.id; await flush(); if(S!==s||s.busy) return; pause(); openProfile(id); setTimeout(function(){ document.getElementById('pfEstimateFiles')?.scrollIntoView({block:'start'}); }, 60); return; }
  const p=FG.phone.best(l);
  if(!p){ const any=FG.phone.list(l)[0]; if(any) FG.dial.explainBlocked(l, any, a); else FG.toast('Add a phone number to this lead first.', {kind:'err'}); return; }
  const ok=await FG.dial.start(l, p.number, a, {quiet:true, text:COACH.textFor(S.step, ctxOf(l))});
@@ -505,14 +539,15 @@ document.addEventListener('fg:tasks', function(){ C.paintPanel(); });
 
 /* ---------------- come back to the same card after a phone call reloads the page ---------------- */
 (function resume(){
- let r=null; try{ r=JSON.parse(sessionStorage.getItem(LS_RESUME)||'null'); }catch(e){}
- if(!r||Date.now()-r.at>45*60000){ remember(); return; }
- let tries=0;
+ let r=null, tries=0; try{ r=JSON.parse(sessionStorage.getItem(LS_RESUME)||'null'); }catch(e){}
+ if(!r) return;
+ const old=Date.now()-r.at>PAUSE_MS;
  (function wait(){
-  if(S) return;
   const l=typeof getToken==='function'&&getToken()?FG.leadById(r.id):null;
-  if(l){ C.open(l, {step:r.step, i:r.i, dialed:r.dialed}); return; }
-  if(++tries<40) setTimeout(wait, 250);
+  if(!l){ if(++tries<40) setTimeout(wait, 250); return; }
+  if(old||S||paused){ logAttempt(r); remember(); }
+  else if(r.paused){ paused=r; pausedT=setTimeout(dropPaused, r.at+PAUSE_MS-Date.now()); }
+  else C.open(l, {step:r.step, i:r.i, dialed:r.dialed});
  })();
 })();
 C.paintPanel();
