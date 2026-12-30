@@ -2,7 +2,7 @@ import asyncio, base64, io, os, unittest
 from unittest.mock import AsyncMock, patch
 from PIL import Image
 from field_quote import BOOK, RATES, assess, calculate, pdf
-from field_flow import LAYOUT, Flow, lead_fingerprint
+from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint
 from estimate_pdf import Page, content, stages
 from field_inbox import OWN, STOP, inbound, voice, voice_text
 from field_routes import microsoft_scope, routes
@@ -188,12 +188,19 @@ class Review(unittest.IsolatedAsyncioTestCase):
     self.assertEqual(flow.set.await_args.kwargs['layout'],LAYOUT)
     self.assertFalse(flow.set.await_args.kwargs['notify_owner'])
     flow.send.assert_not_awaited()
+ async def test_removed_lead_ends_its_estimate(self):
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    with patch('field_flow.crm',side_effect=ProviderError(404)):await flow.sync(job|{'status':'Review required'})
+    change=flow.jobs.update_one.await_args.args[1]
+    self.assertTrue(change['$set']['superseded'])
+    self.assertEqual(change['$unset'],{'dirty':'','notify_owner':''})
+    with patch('field_flow.crm',side_effect=ProviderError(409)),self.assertRaises(ProviderError):await flow.sync(job|{'status':'Review required'})
  async def test_redraw_picks_only_unsent_drafts_once(self):
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
     flow.jobs.update_many.return_value=SimpleNamespace(modified_count=0)
     await flow.redraw_drafts()
     query=flow.jobs.update_many.await_args.args[0]
-    self.assertEqual((query['step'],query['mail'],query['redraw'],query['layout']),('review',{'$exists':False},{'$ne':True},{'$ne':LAYOUT}))
+    self.assertEqual((query['step'],query['mail'],query['redraw'],query['layout']),('review',{'$exists':False},{'$ne':LAYOUT},{'$ne':LAYOUT}))
 
 class Inbox(unittest.IsolatedAsyncioTestCase):
  def flow(self,active=None,prior=None):

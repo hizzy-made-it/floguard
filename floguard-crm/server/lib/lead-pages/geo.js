@@ -278,7 +278,7 @@ async function heights(pts, opts) {
     returnFirstValueOnly: 'true',
     f: 'json',
   }).toString();
-  const j = await getJson(ELEV_URL, { ...opts, body, timeoutMs: Math.min(9000, opts.timeoutMs || 9000) });
+  const j = await getJson(ELEV_URL, { ...opts, body, timeoutMs: opts.heightsMs || Math.min(9000, opts.timeoutMs || 9000) });
   const out = pts.map(() => NaN);
   for (const s of j?.samples || []) {
     const z = s.value == null || s.value === '' ? NaN : Number(s.value);
@@ -287,8 +287,11 @@ async function heights(pts, opts) {
   return out;
 }
 
-/** Even grid of ground heights over a whole frame, north row first, or null when readings are missing. */
-export async function sampleFrame(frame, opts = {}, nx = 28, ny = 22) {
+/**
+ * Even grid of ground heights over a whole frame, north row first, or null when readings are missing.
+ * One request of about the size used for the lot: the USGS service times out when several run at once.
+ */
+export async function sampleFrame(frame, opts = {}, nx = 16, ny = 12) {
   const pts = [];
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
@@ -298,9 +301,7 @@ export async function sampleFrame(frame, opts = {}, nx = 28, ny = 22) {
       ]));
     }
   }
-  const size = Math.ceil(pts.length / 4);
-  const parts = await Promise.all([0, 1, 2, 3].map((n) => heights(pts.slice(n * size, (n + 1) * size), opts)));
-  const z = parts.flat();
+  const z = await heights(pts, opts);
   if (z.filter(Number.isFinite).length < z.length * 0.9) return null;
   // Fill the odd gap from its neighbor along the row.
   z.forEach((v, i) => {
@@ -374,11 +375,10 @@ export async function enrichAddress(address, city, opts = {}) {
   if (!out.parcel) return out;
   out.front = frontage(out.parcel.ring, out.geo);
   out.frame = (opts.plan ? planFrame : frameFor)(out.parcel.ring);
-  const [aerial, elev, grid] = await Promise.all([
-    fetchAerial(out.frame, opts), sampleElevation(out.parcel.ring, opts), opts.plan ? sampleFrame(out.frame, opts) : null,
-  ]);
+  const [aerial, elev] = await Promise.all([fetchAerial(out.frame, opts), sampleElevation(out.parcel.ring, opts)]);
   out.aerial = aerial;
   out.elev = elev;
-  out.grid = grid;
+  // The lot's own heights decide whether the map is verified, so the picture's grid waits until they are in.
+  out.grid = opts.plan && elev ? await sampleFrame(out.frame, opts) : null;
   return out;
 }
