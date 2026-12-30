@@ -310,6 +310,10 @@ function finish(){
     const ok=await FG.confirm({title:'Mark as Do Not Call?', message:(number?number+' will':'This lead will')+' be blocked from calls and texts in the CRM for everyone.', confirmLabel:'Mark Do Not Call', danger:true});
     if(!ok) return;
     if(number) await FG.phone.markDnc(l, number, {unsaved:unsaved});
+    else { // no number to mark, so block the lead itself, for a number that is added later
+     setListStatus(l, activeCause(l), 'Do not contact');
+     await FG.sync.patchKeep(l, {list_status:Object.assign({}, l.list_status), status:l.status}, {unsaved:unsaved});
+    }
    }
    const move=e.stage&&(!e.from||e.from.indexOf(FG.stageOf(l))>=0)&&FG.stageOf(l)!==e.stage;
    if(move && !(await FG.setStage(l, e.stage, {via:'coach', quiet:true, unsaved:unsaved})) && FG.stageOf(l)!==e.stage) return;
