@@ -493,7 +493,8 @@ function render(){
  <td class="cell-email"><input value="${esc(l.email||'')}" data-f="email" aria-label="Email" placeholder="Add email" title="${esc(l.email||'')}"></td>
  <td class="row-open cell-score" title="Open prospect for score details">${scoreCellHtml(l)}</td>
  <td class="cell-status" data-st="${esc(statusTone(st))}"><select data-f="status" data-cause-status="1" class="status-sel" aria-label="Status for ${esc(causeLabel(cause))}" title="Status for ${esc(causeLabel(cause))}">${STATUSES.map(s=>`<option ${st===s?'selected':''}>${esc(s)}</option>`).join('')}</select><div class="lead-cause">${fg?FG.stageChip(stage,' title="Pipeline stage"'):''}<span>${esc(causeLabel(cause))}</span></div></td>
- <td class="cell-acts"><button type="button" class="coachbtn openbtn" title="Open profile">Open</button> <button type="button" class="coachbtn" title="Game-plan this call with the AI Coach">Coach</button> <button type="button" class="del" title="Delete lead" aria-label="Delete lead">✕</button></td>`;
+ <td class="cell-acts"><button type="button" class="coachbtn openbtn" title="Open profile">Open</button> <button type="button" class="coachbtn" title="Step-by-step coach for this lead">Coach</button> <button type="button" class="del" title="Delete lead" aria-label="Delete lead">✕</button></td>
+ <td class="cell-mob">${fg&&FG.coach?FG.coach.cardCell(l):''}</td>`;
  frag.appendChild(tr);
  });
  if(list.length>limit){
@@ -517,12 +518,13 @@ function render(){
  paintCauseTabCounts();
  document.getElementById('stats').innerHTML=
  `Showing <b class="num">${shown}</b> of <span class="num">${state.filter(isWorkspaceLead).length}</span> leads`+
- (view!=='All'?' · status shown for <b>'+esc(causeLabel(view))+'</b>':' · status shown for each lead\'s primary cause')+
+ '<span class="st-more">'+(view!=='All'?' · status shown for <b>'+esc(causeLabel(view))+'</b>':' · status shown for each lead\'s primary cause')+'</span>'+
  (view==='Maintenance'?(' · due this month: <b>'+dueCount+'</b>'):'')+
  (dueOnly?' · <b>Due filter on</b>':'')+
  (ind?(' · industry: <b>'+esc(ind)+'</b>'):'')+
  (city?(' · city: <b>'+esc(city)+'</b>'):'');
  if(fg && FG.views) FG.views.afterRender(list);
+ if(fg && FG.coach) FG.coach.afterRender();
 }
 document.getElementById('tbody').addEventListener('input',e=>{
  const f=e.target.dataset.f; if(!f) return;
@@ -584,6 +586,7 @@ document.getElementById('tbody').addEventListener('click',e=>{
  if(e.target.closest && e.target.closest('td.name') && !e.target.closest('input,select,button,a,label')){ openProfile(id); return; }
  if(e.target.classList.contains('coachbtn') && !e.target.classList.contains('openbtn')){
  const l=L;
+ if(window.FG&&FG.coach){ FG.coach.open(l); return; }
  goTab('coach');
  const lists = leadLists(l);
  let active = categoryKey(activeCause(l));
