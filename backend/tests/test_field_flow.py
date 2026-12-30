@@ -205,6 +205,10 @@ class Review(unittest.IsolatedAsyncioTestCase):
     await flow.redraw_drafts()
     query=flow.jobs.update_many.await_args.args[0]
     self.assertEqual((query['step'],query['mail'],query['redraw'],query['layout']),('review',{'$exists':False},{'$ne':LAYOUT},{'$ne':LAYOUT}))
+ def test_crm_reports_the_same_layout(self):
+    # The worker redraws waiting drafts only when the CRM reports this layout.
+    crm=os.path.join(os.path.dirname(__file__),'../../floguard-crm/server/lib/preliminary.js')
+    with open(crm) as f:self.assertIn("layout:'"+LAYOUT+"'",f.read())
 
 class Inbox(unittest.IsolatedAsyncioTestCase):
  def flow(self,active=None,prior=None):
