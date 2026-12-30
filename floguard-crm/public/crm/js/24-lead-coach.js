@@ -232,7 +232,7 @@ function footHtml(card, cards, l){
  if(S.result) return '';
  if(S.end) return '<button type="button" class="btn" data-lc="unend">Back</button><button type="button" class="btn p lc-go" data-lc="save">Save</button>';
  const back=S.i>0?'<button type="button" class="btn" data-lc="back">Back</button>':'';
- const push=COACH.pushback(S.step, ctxOf(l).variant).length&&!(isBlocked(l)&&S.step==='check')?'<button type="button" class="btn" data-lc="push">They push back</button>':'';
+ const push=COACH.pushback(S.step, ctxOf(l).variant).length&&cards[0].id!=='blocked'?'<button type="button" class="btn" data-lc="push">They push back</button>':'';
  if(S.i>=cards.length-1) return back+push;
  const waiting=card.acts&&card.acts[0]==='call'&&FG.phone.best(l)&&!S.dialed;
  return back+push+'<button type="button" class="btn'+(waiting?'':' p')+' lc-go" data-lc="next">'+(S.i===0&&waiting?'Skip':'Next')+'</button>';

@@ -84,6 +84,7 @@ var COACH = (function () {
   }
 
   function callCards(ctx) {
+    if (ctx.blocked) return [{ id: 'blocked', kind: 'do', title: 'Don\'t call this one', facts: true, body: 'The number is on a Do Not Call list. Send a letter or leave a door hanger instead.' }];
     var city = ctx.city || 'your area';
     var out = [{
       id: 'ready', kind: 'do', title: 'Before you dial', facts: true, acts: ['call', 'text'],
