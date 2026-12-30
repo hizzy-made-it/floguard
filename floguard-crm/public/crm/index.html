@@ -143,7 +143,8 @@ window.__extraLeads=[
  mk(9001,'Tessa Moreno','412 Sample Ln','Port Orange','new','(386) 555-0151',{job_scope:'Back yard holds water for days after every storm. It is up against the lanai.',next_action:{type:'call',due_at:dd(0,17),note:'New from the website'}}),
  mk(9002,'Curtis Bell','88 Example Ct','Ormond Beach','assessment_booked','(386) 555-0152',{status:'Follow up',list_status:{FrenchDrain:'Follow up'},next_action:{type:'visit',due_at:dd(1,10),note:'Free yard visit'},coach_log:{a:{stand:'2 days or more',reached:['The foundation','Garage'],tried:['Gutters'],home:'Own it, staying',others:'Spouse or partner'}}}),
  mk(9003,'Renee Whitlock','1507 Placeholder Dr','New Smyrna Beach','estimate_sent','(386) 555-0153',{status:'Quoted',list_status:{FrenchDrain:'Quoted'},amount:7800,next_action:{type:'call',due_at:dd(0,18),note:'Go through the estimate together'},coach_log:{a:{stand:'About a day',reached:['Lanai or patio'],where:['Back yard','Patio or lanai'],outlet:['Swale or ditch'],length:85,matters:'Wants the kids to use the yard',others:'Spouse or partner'},done:{visit:dd(-3,11)}}}),
- mk(9004,'Owen Pratt','26 Madeup Ave','Daytona Beach','won','(386) 555-0154',{status:'Contract signed',list_status:{FrenchDrain:'Contract signed'},amount:6400,next_action:{type:'other',due_at:dd(2,9),note:'Agreement, deposit and install date'}})
+ mk(9004,'Owen Pratt','26 Madeup Ave','Daytona Beach','won','(386) 555-0154',{status:'Contract signed',list_status:{FrenchDrain:'Contract signed'},amount:6400,next_action:{type:'other',due_at:dd(2,9),note:'Agreement, deposit and install date'}}),
+ mk(9005,'Old Date Olsen','5 Legacy Ln','Port Orange','new','(386) 555-0155',{next_follow_up_at:dd(-3,9)})
 ];
 const leads=window.__extraLeads.concat(f1Leads());
 const srv=window.__srv=new FakeLeadsServer(leads,{mode:'server'});
@@ -164,7 +165,8 @@ window.fetch=function(u,o){
  else if(fn==='academy-drafts') r=[200,{ok:true,drafts:[]}];
  else if(fn==='fsi-parcels') r=[200,{ok:true,source:'fixtures',count:0,parcels:[],cells:[],events:[],rows:[],features:[]}];
  else if(fn==='academy-chat') r=[200,{ok:true,choices:[{message:{role:'assistant',content:'Demo answer.'}}]}];
- return Promise.resolve(new Response(JSON.stringify(r[1]),{status:r[0],headers:{'Content-Type':'application/json'}}));
+ const wait=Q.get('slow')&&b.action==='patch'?Number(Q.get('slow'))*1000:0;
+ return new Promise(ok=>setTimeout(ok,wait)).then(()=>new Response(JSON.stringify(r[1]),{status:r[0],headers:{'Content-Type':'application/json'}}));
 };
 window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Error('demo: network off'); });
 })();
@@ -173,7 +175,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
 <link rel="stylesheet" href="css/tokens.css?v=3df9c790a9">
 <link rel="stylesheet" href="css/app.css?v=0f9c966bb6">
 <link rel="stylesheet" href="css/leads-next.css?v=e8f118a86f">
-<link rel="stylesheet" href="css/lead-coach.css?v=0f8ea9058f">
+<link rel="stylesheet" href="css/lead-coach.css?v=65d6285b1d">
 <link rel="stylesheet" href="css/map-next.css?v=7b090498c5">
 <link rel="stylesheet" href="css/estimates.css?v=e5959930ec">
 <link rel="stylesheet" href="css/estimate-files.css?v=dc1d94bf03">
@@ -1103,8 +1105,8 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
 <script src="js/22-preliminary.js?v=f1c062eee6"></script>
 <script src="js/20-estimates.js?v=e3c4228f76"></script>
 <script src="js/23-estimate-files.js?v=a6112537d2"></script>
-<script src="js/24a-coach-pure.js?v=424ef8c3be"></script>
-<script src="js/24-lead-coach.js?v=adc33d4763"></script>
+<script src="js/24a-coach-pure.js?v=5fe6af9ad1"></script>
+<script src="js/24-lead-coach.js?v=fff3ff1537"></script>
 <script src="js/21-push.js?v=4363dfb075"></script>
 </div><!-- /appRoot -->
 </body>
