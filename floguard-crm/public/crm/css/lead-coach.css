@@ -108,6 +108,7 @@
 
 .lc-foot{display:flex;gap:8px;padding:12px 16px max(12px,var(--safe-b));border-top:1px solid var(--line);background:var(--surface)}
 .lc-foot[hidden]{display:none}
+.lc-panel[aria-busy="true"] :is(.lc-end,.lc-foot .btn){opacity:.55;cursor:progress}
 .lc-foot .btn{height:52px;padding:0 14px;font-size:var(--fs-15)}
 .lc-foot .lc-go{flex:1;font-size:var(--fs-16);font-weight:650}
 
@@ -172,6 +173,7 @@
  #p-leads.show-filters .page-head{flex-wrap:wrap}
  #p-leads.show-filters #tabs,#p-leads.show-filters .toolbar .select-field,#p-leads.show-filters .filter-chips,#p-leads.show-filters .view-toggle{display:flex}
  #p-leads.show-filters #funnelStrip{display:flex}
+ #p-leads.show-filters .due-filter.on{display:inline-flex;align-self:flex-start;height:44px}
  #p-leads .toolbar{display:flex;flex-direction:column;gap:8px}
  #p-leads .toolbar-row{order:-1;display:flex;flex-wrap:wrap;gap:8px}
  #p-leads .toolbar .search-field{flex:1 1 180px;min-width:0}

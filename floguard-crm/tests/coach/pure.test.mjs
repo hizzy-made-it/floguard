@@ -124,3 +124,13 @@ test('every card but the last has a button to move on', () => {
   const job = plain(C.cards('job', ctx()))[0];
   assert.deepEqual({ ...C.nextButton(job, { first: true, canCall: true, dialed: false }) }, { label: 'Next', main: true });
 });
+
+test('answers given while a save is on its way survive the older copy that comes back', () => {
+  const edits = { a: { where: ['By the house'], sod: undefined }, t: { 'visit.look': [0, 2] } };
+  const fromServer = { a: { where: ['Side yard'], sod: 'Yes', run: 85 }, done: { visit: '2026-01-02' } };
+  assert.deepEqual(plain(C.withEdits(fromServer, edits)), {
+    a: { where: ['By the house'], run: 85 }, t: { 'visit.look': [0, 2] }, done: { visit: '2026-01-02' },
+  });
+  assert.equal(fromServer.a.sod, 'Yes', 'the saved copy is not changed in place');
+  assert.deepEqual(plain(C.withEdits(null, null)), { a: {}, t: {}, done: {} });
+});

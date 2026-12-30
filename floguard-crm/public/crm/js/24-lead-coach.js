@@ -15,11 +15,13 @@ const C=FG.coach={};
 const LS_RESUME='fg_coach_resume_v1';
 const PHONE=window.matchMedia('(max-width:820px)');
 let paused=null; // where they were when they stepped out to the estimate or the AI chat
-let S=null; // {id, step, i, dir, end, dialed, dirty, saveT, prev, result}
+let S=null; // {id, step, i, dir, end, dialed, edits, dirty, busy, saveT, prev, result}
+let saving=Promise.resolve(); // coach saves go one at a time, so an older one can never land last
 
 /* ---------------- lead helpers ---------------- */
 const lead=function(){ return S?FG.leadById(S.id):null; };
-function logOf(l){ const c=l&&l.coach_log; return {a:Object.assign({}, c&&c.a), t:Object.assign({}, c&&c.t), done:Object.assign({}, c&&c.done)}; }
+/** The saved answers with this session's own edits on top: a save that comes back replaces l.coach_log with what it sent. */
+function logOf(l, s){ s=s||S; return COACH.withEdits(l&&l.coach_log, s&&l&&s.id===l.id?s.edits:null); }
 const BIZ=/\b(llc|inc|corp|co|company|trust|assoc|association|hoa|condo|properties|property|management|rentals|church|estate|bank|group)\b|[&\d]/i;
 function firstName(l){
  const full=String(l.contact||(l.form_contact&&l.form_contact.name)||l.name||'').trim();
@@ -59,16 +61,21 @@ C.stepInfo=function(l){ return COACH.STEP[C.stepOf(l)]; };
 function dueText(iso){ return FG.fmtDue(iso).replace(' · ', ' ').replace(/^(Today|Tomorrow|Overdue)/, function(m){ return m.toLowerCase(); }); }
 
 /* ---------------- saving ---------------- */
-function change(fn){
+function change(part, key, val){
  const l=lead(); if(!l) return;
- const log=logOf(l); fn(log);
- l.coach_log=log; S.dirty=true;
- clearTimeout(S.saveT); S.saveT=setTimeout(flush, 1500);
+ S.edits[part][key]=val; // undefined clears the answer
+ l.coach_log=logOf(l); S.dirty=true;
+ clearTimeout(S.saveT); S.saveT=setTimeout(function(){ flush(); }, 1500);
 }
-async function flush(){
- if(!S||!S.dirty) return;
- const l=lead(); clearTimeout(S.saveT); S.dirty=false;
- if(l) await FG.sync.patch(l, {coach_log:logOf(l)});
+function queueSave(fn){ return saving=saving.then(fn).catch(function(e){ console.error(e); }); }
+function flush(s){
+ s=s||S; if(!s||!s.dirty) return saving;
+ clearTimeout(s.saveT); FG.sync.persistLocal();
+ return queueSave(async function(){
+  const l=FG.leadById(s.id); if(!l||!s.dirty) return;
+  s.dirty=false;
+  await FG.sync.patch(l, {coach_log:logOf(l, s)});
+ });
 }
 function remember(){
  try{ if(S&&!S.result) sessionStorage.setItem(LS_RESUME, JSON.stringify({id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now()})); else sessionStorage.removeItem(LS_RESUME); }catch(e){}
@@ -95,8 +102,9 @@ C.open=function(l, opts){
  if(!opts.step && paused && paused.id===l.id && Date.now()-paused.at<45*60000) opts=paused;
  paused=null;
  const step=opts.step||C.stepOf(l);
- S={id:l.id, step:step, i:opts.i||0, dir:1, end:null, dialed:opts.dialed||null, dirty:false, prev:document.activeElement, result:null};
+ S={id:l.id, step:step, i:opts.i||0, dir:1, end:null, dialed:opts.dialed||null, edits:{a:{}, t:{}}, dirty:false, busy:false, prev:document.activeElement, result:null};
  root.hidden=false;
+ panel.setAttribute('aria-busy', false);
  document.documentElement.classList.add('lc-open');
  if(appRoot) appRoot.inert=true;
  paint();
@@ -106,8 +114,9 @@ C.open=function(l, opts){
 function pause(){ if(!S) return; paused={id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now()}; S.dialed=null; C.close(); }
 C.close=function(){
  if(!S) return;
- const l=lead(), dialed=S.dialed, prev=S.prev;
- flush();
+ // While the ending is being saved, finish() carries on by itself and logs the call.
+ const l=lead(), dialed=S.busy?null:S.dialed, prev=S.prev;
+ if(!S.busy) flush();
  S=null; remember();
  root.hidden=true;
  document.documentElement.classList.remove('lc-open');
@@ -264,38 +273,52 @@ function defaultDue(e){
  if(days===0&&new Date().getHours()>=e.next.hour) return FG.at(1, 9);
  return FG.at(days, e.next.hour);
 }
+function setBusy(s, on){ s.busy=on; if(S===s||!S) panel.setAttribute('aria-busy', on); }
 async function finish(){
- const l=lead(), e=S.end; if(!l||!e||S.busy) return;
- S.busy=true;
+ const s=S, l=lead(), e=S.end; if(!l||!e||s.busy) return;
+ // The coach can be closed, or opened on another lead, while this waits for the server: use s, not S, from here on.
+ const step=s.step, dialed=s.dialed, note=(s.note||'').trim(), due=e.next?s.due||defaultDue(e):null;
+ let saved=false;
+ setBusy(s, true);
  try{
-  const step=S.step, ctx=ctxOf(l);
-  const p=S.dialed?{number:S.dialed.number}:FG.phone.best(l)||FG.phone.primary(l);
+  clearTimeout(s.saveT);
+  await saving;
+  const ctx=ctxOf(l); ctx.a=logOf(l, s).a;
+  const p=dialed?{number:dialed.number}:FG.phone.best(l)||FG.phone.primary(l);
   const number=p?p.number:'';
-  clearTimeout(S.saveT);
   if(e.dnc){
    const ok=await FG.confirm({title:'Mark as Do Not Call?', message:(number?number+' will':'This lead will')+' be blocked from calls and texts in the CRM for everyone.', confirmLabel:'Mark Do Not Call', danger:true});
    if(!ok) return;
    if(number) await FG.phone.markDnc(l, number);
   }
-  const log=logOf(l), at=new Date().toISOString();
-  if(e.done) log.done[e.done]=at;
-  if(e.undone) delete log.done[e.undone];
   const move=e.stage&&(!e.from||e.from.indexOf(FG.stageOf(l))>=0)&&FG.stageOf(l)!==e.stage;
   if(move && !(await FG.setStage(l, e.stage, {via:'coach', quiet:true})) && FG.stageOf(l)!==e.stage) return;
   if(!e.stage && (e.outcome==='no_answer'||e.outcome==='left_vm')) await FG.outcome.applyEffects(l, e.outcome, number);
-  S.dirty=false;
-  const note=(S.note||'').trim();
+  const log=logOf(l, s), at=new Date().toISOString();
+  if(e.done) log.done[e.done]=at;
+  if(e.undone) delete log.done[e.undone];
+  s.dirty=false;
   const fields={coach_log:log};
-  await FG.sync.patch(l, fields);
-  if(e.next) await FG.tasks.setNext(l, {type:e.next.type, due_at:S.due||defaultDue(e), note:e.next.note+(note?'. '+note:'')});
+  // The old follow-up date shows again as soon as there is no next action, so it goes with this ending.
+  if(l.next_follow_up_at) fields.next_follow_up_at='';
+  await queueSave(function(){ return FG.sync.patch(l, fields); });
+  if(e.next) await FG.tasks.setNext(l, {type:e.next.type, due_at:due, note:e.next.note+(note?'. '+note:'')});
   else if(FG.tasks.of(l)) await FG.tasks.setNext(l, null);
   const sum=COACH.summary(step, ctx);
   const type=(step==='visit')?'visit':(e.outcome?'call':'note');
   FG.activity.log(l, {type:type, direction:type==='call'?'outbound':undefined, outcome:type==='call'?e.outcome:'', body:[COACH.STEP[step].title+': '+e.label, sum, note].filter(Boolean).join(' · '), meta:number&&type==='call'?{number:number}:{}});
-  S.dialed=null; S.end=null; S.note=''; S.result={step:step, label:e.label, text:!!e.text};
-  paint();
-  panel.focus({preventScroll:true});
- } finally { if(S) S.busy=false; }
+  saved=true;
+  s.dialed=null; s.end=null; s.note=''; s.result={step:step, label:e.label, text:!!e.text};
+  if(S===s){ paint(); panel.focus({preventScroll:true}); }
+  else { FG.repaint(); if(FG.drawer) FG.drawer.refreshIfOpen(l); FG.toast(e.label+'. Saved to '+(l.name||'this lead')+'.', {kind:'ok'}); }
+ } finally {
+  setBusy(s, false);
+  if(S!==s&&!saved){
+   flush(s);
+   FG.toast('"'+e.label+'" was not saved for '+(l.name||'this lead')+'. Open the coach and try again.', {kind:'err'});
+   if(dialed&&!S) FG.outcome.open(l, dialed.number, dialed.kind);
+  }
+ }
 }
 
 /* ---------------- "They push back" ---------------- */
@@ -325,6 +348,7 @@ C.askAi=function(l){
 function go(d){ S.dir=d; S.i+=d; flush(); paint(); panel.focus({preventScroll:true}); }
 root.addEventListener('click', async function(e){
  if(!S) return;
+ if(S.busy&&!e.target.closest('[data-lc="close"]')) return; // the ending is being saved
  const l=lead(); if(!l) return;
  const st=e.target.closest('[data-lc-step]');
  if(st){ flush(); S.step=st.dataset.lcStep; S.i=0; S.dir=1; S.end=null; S.result=null; paint(); return; }
@@ -333,12 +357,13 @@ root.addEventListener('click', async function(e){
  const opt=e.target.closest('[data-lc-q]');
  if(opt){
   const id=opt.dataset.lcQ, v=opt.dataset.v, many=COACH.Q[id].type==='many';
-  change(function(log){
-   if(!many){ if(log.a[id]===v) delete log.a[id]; else log.a[id]=v; return; }
-   const cur=Array.isArray(log.a[id])?log.a[id].slice():[]; const i=cur.indexOf(v);
+  const now=logOf(l).a[id];
+  if(!many) change('a', id, now===v?undefined:v);
+  else {
+   const cur=Array.isArray(now)?now.slice():[], i=cur.indexOf(v);
    if(i>=0) cur.splice(i,1); else cur.push(v);
-   if(cur.length) log.a[id]=cur; else delete log.a[id];
-  });
+   change('a', id, cur.length?cur:undefined);
+  }
   const val=logOf(l).a[id];
   opt.parentNode.querySelectorAll('[data-lc-q]').forEach(function(b){ const on=many?(val||[]).indexOf(b.dataset.v)>=0:val===b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   if(id==='stopper') paint();
@@ -355,7 +380,7 @@ root.addEventListener('click', async function(e){
   S.end=COACH.ends(S.step).find(function(x){ return x.id===end.dataset.lcEnd; });
   S.due=S.end.next?defaultDue(S.end):null; S.note='';
   if(S.end.pick){ S.dir=1; paint(); panel.focus({preventScroll:true}); }
-  else { await finish(); if(S&&S.end){ S.end=null; } }
+  else { const s=S; await finish(); s.end=null; }
   return;
  }
  const b=e.target.closest('[data-lc]'); if(!b) return;
@@ -373,13 +398,13 @@ function repick(sel){ const y=body.scrollTop; paint(); body.querySelector('.lc-c
 root.addEventListener('input', function(e){
  if(!S) return;
  const f=e.target.dataset.lcField;
- if(f){ const v=e.target.value.trim(); change(function(log){ if(v==='') delete log.a[f]; else log.a[f]=COACH.Q[f].type==='number'?Math.max(0, Number(v)||0):v; }); }
+ if(f){ const v=e.target.value.trim(); change('a', f, v===''?undefined:COACH.Q[f].type==='number'?Math.max(0, Number(v)||0):v); }
  if(e.target.id==='lcNote') S.note=e.target.value;
 });
 root.addEventListener('change', function(e){
  if(!S) return;
  const t=e.target.dataset.lcTick;
- if(t){ const key=S.step+'.'+t, on=[...body.querySelectorAll('[data-lc-tick="'+t+'"]:checked')].map(function(x){ return Number(x.value); }); change(function(log){ if(on.length) log.t[key]=on; else delete log.t[key]; }); }
+ if(t){ const key=S.step+'.'+t, on=[...body.querySelectorAll('[data-lc-tick="'+t+'"]:checked')].map(function(x){ return Number(x.value); }); change('t', key, on.length?on:undefined); }
  if(e.target.id==='lcDue'){ const v=FG.fromLocalInput(e.target.value); if(v){ S.due=v; repick('#lcDue'); } }
 });
 document.addEventListener('keydown', function(e){

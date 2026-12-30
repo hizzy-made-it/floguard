@@ -289,5 +289,17 @@ var COACH = (function () {
     return { label: callIsMain && o.first ? 'Skip' : 'Next', main: !callIsMain };
   }
 
-  return { nextButton: nextButton, STEPS: STEPS, STEP: STEP, Q: Q, NEVER: NEVER, PUSH: PUSH, stepOf: stepOf, variantOf: variantOf, cards: cards, ends: ends, pushback: pushback, forStopper: forStopper, known: known, summary: summary, recap: recap, has: has, voicemail: voicemail, textFor: textFor };
+  /** A copy of the saved coach log with unsaved edits on top. An edit set to undefined clears that answer. */
+  function withEdits(saved, edits) {
+    var out = { a: {}, t: {}, done: {} };
+    ['a', 't', 'done'].forEach(function (part) {
+      [saved, edits].forEach(function (src) {
+        var from = (src && src[part]) || {};
+        Object.keys(from).forEach(function (k) { if (from[k] === undefined) delete out[part][k]; else out[part][k] = from[k]; });
+      });
+    });
+    return out;
+  }
+
+  return { withEdits: withEdits, nextButton: nextButton, STEPS: STEPS, STEP: STEP, Q: Q, NEVER: NEVER, PUSH: PUSH, stepOf: stepOf, variantOf: variantOf, cards: cards, ends: ends, pushback: pushback, forStopper: forStopper, known: known, summary: summary, recap: recap, has: has, voicemail: voicemail, textFor: textFor };
 })();
