@@ -301,6 +301,7 @@ FG.sync.takeServerCopy=takeServerCopy;
 /**
  * Apply `fields` to the lead now (local first, always), then in server mode send one `patch`
  * with the updated_at we hold. 409: take the server copy, re-apply this edit, resend once.
+ * opts.rebase(serverLead) returns the fields to resend, for a value that has to be merged into the server's copy.
  * Resolves {ok, local, lead}.
  */
 FG.sync.patch=async function(l, fields, opts){
@@ -323,6 +324,7 @@ FG.sync.patch=async function(l, fields, opts){
   const srv=res.data.lead;
   const changedElsewhere=VISIBLE_FIELDS.some(function(k){ return !(k in fields) && !sameJson(srv[k]==null?null:srv[k], l[k]==null?null:l[k]) && !(srv[k]==null && (l[k]===''||l[k]==null)); });
   takeServerCopy(l, srv);
+  if(opts.rebase) fields=opts.rebase(srv);
   Object.keys(fields).forEach(function(k){ if(fields[k]===null) delete l[k]; else l[k]=fields[k]; });
   res=await send(srv.updated_at, opts.confirmDncClear);
   if(!res.ok) FG.toast('This lead changed on another device and your edit could not be saved. Reload the lead and try again.', {kind:'err'});
@@ -344,6 +346,12 @@ FG.sync.patch=async function(l, fields, opts){
  if(res.local || res.offline) return {ok:true, local:true, lead:l};
  FG.toast('Saved on this device. The server refused the change ('+((res.data&&res.data.error)||res.status)+').', {kind:'err'});
  return {ok:false, lead:l};
+};
+/** Same as patch, and keeps `fields` in opts.unsaved (if given) when the server has not confirmed them, so the caller can send them again. */
+FG.sync.patchKeep=async function(l, fields, opts){
+ const r=await FG.sync.patch(l, fields);
+ if(opts&&opts.unsaved&&(!r.ok||r.local)) Object.assign(opts.unsaved, fields);
+ return r;
 };
 /** Soft delete on the server (history kept). Local removal is the caller's job. */
 FG.sync.remove=async function(l){
@@ -431,7 +439,7 @@ FG.setStage=async function(l, stage, opts){
  if(!FG.isServer()){
   appendActivity({lead_id:l.id, lead_key:leadKeyOf(l), type:'stage_change', outcome:stage, detail:{text:'Stage: '+STAGE_LABEL[from]+' → '+STAGE_LABEL[stage], from:from, to:stage, via:opts.via||'ui'}});
  }
- await FG.sync.patch(l, fields);
+ await FG.sync.patchKeep(l, fields, opts);
  repaint();
  if(!opts.quiet) FG.toast(l.name+' moved to '+STAGE_LABEL[stage]+'.', {kind:'ok', action:opts.undo===false?null:{label:'Undo', fn:function(){ FG.setStage(l, from, {skipCloseout:true, undo:false, via:'undo'}); }}});
  return true;
@@ -533,7 +541,9 @@ FG.dial.explainBlocked=function(l, p, kind){
  * The only path from the UI to tel:/sms:. Never dials by itself: always the user's click.
  * Blocked (DNC/litigator/do-not-contact) numbers stop here; not-scrubbed numbers ask first.
  */
-FG.dial.start=async function(l, number, kind){
+/** opts.quiet: the caller logs the outcome itself (lead coach). opts.text: body for a text message. */
+FG.dial.start=async function(l, number, kind, opts){
+ opts=opts||{};
  kind=kind==='text'||kind==='sms'?'text':'call';
  number=String(number||'').trim();
  if(!l) return false;
@@ -550,10 +560,10 @@ FG.dial.start=async function(l, number, kind){
  if(kind==='call') launchUri('tel:'+dig);
  else {
   const cat=categoryKey(activeCause(l));
-  launchUri(typeof smsTemplate==='function'?smsTemplate(l, cat, number):'sms:'+dig);
+  launchUri(opts.text?'sms:'+dig+'?body='+encodeURIComponent(opts.text):typeof smsTemplate==='function'?smsTemplate(l, cat, number):'sms:'+dig);
  }
  FG.emit('fg:dialed', {lead:l, number:number, kind:kind});
- setTimeout(function(){ FG.outcome.open(l, number, kind); }, 250);
+ if(!opts.quiet) setTimeout(function(){ FG.outcome.open(l, number, kind); }, 250);
  return true;
 };
 FG.outcome={};
@@ -620,7 +630,7 @@ FG.outcome.open=function(l, number, kind){
  });
 };
 /** Status/stage side effects of an outcome (kept conservative; per-cause status stays the record). */
-FG.outcome.applyEffects=async function(l, out, number){
+FG.outcome.applyEffects=async function(l, out, number, opts){
  const cause=activeCause(l);
  const cur=getListStatus(l, cause)||'New';
  if((out==='no_answer'||out==='left_vm') && (cur==='New'||cur==='')){ setListStatus(l, cause, 'Called - no answer'); }
@@ -633,18 +643,18 @@ FG.outcome.applyEffects=async function(l, out, number){
   repaint(); return;
  }
  if(cur!==getListStatus(l, cause)){
-  await FG.sync.patch(l, {list_status:Object.assign({}, l.list_status), status:l.status});
+  await FG.sync.patchKeep(l, {list_status:Object.assign({}, l.list_status), status:l.status}, opts);
  }
  repaint();
 };
 /** Sticky DNC on one number (and on the lead when it is the primary). */
-FG.phone.markDnc=async function(l, number){
+FG.phone.markDnc=async function(l, number, opts){
  const k=FG.phone.digits(number);
  const phones=FG.phone.list(l).map(function(p){ const c=Object.assign({},p); delete c.primary; if(FG.phone.digits(p.number)===k) c.dnc=true; return c; });
  if(!phones.some(function(p){ return FG.phone.digits(p.number)===k; })) phones.push({number:number, line_type:'unknown', dnc:true, litigator:null, source:'manual', confidence:null, found_at:new Date().toISOString()});
  const fields={phones:phones};
  if(FG.phone.digits(l.phone)===k) fields.phone_dnc=true;
- await FG.sync.patch(l, fields);
+ await FG.sync.patchKeep(l, fields, opts);
  FG.activity.log(l, {type:'note', body:'Marked '+number+' Do Not Call', meta:{number:number, dnc:true}});
  repaint();
  if(FG.drawer) FG.drawer.refreshIfOpen(l);
@@ -806,11 +816,13 @@ FG.tasks.readEditor=function(root, prefix){
 /* ---------------- close-out (Won / Lost) -> lead_outcomes ---------------- */
 FG.closeout={};
 const WATER_WHERE=[['yard','Yard'],['crawlspace','Crawlspace'],['slab_edge','Slab edge'],['driveway','Driveway'],['patio','Patio'],['garage','Garage'],['pool_deck','Pool deck'],['street_side','Street side'],['other','Other']];
+/** What the rep ticked at the visit, in the words lead_outcomes uses. */
+const COACH_WHERE={'Front yard':'yard','Back yard':'yard','Side yard':'yard','Against the house':'slab_edge','Driveway':'driveway','Patio or lanai':'patio','Pool deck':'pool_deck','Crawlspace':'crawlspace'};
 FG.closeout.leadKey=function(l){ return l.uuid || (leadKeyOf(l)+'|'+normAddrKey(l.address)); };
 /** Resolves {status, amount, package, ...} or null when cancelled. */
 FG.closeout.open=function(l, stage){
  return new Promise(function(res){
-  const won=stage==='won';
+  const won=stage==='won', phone=window.matchMedia('(max-width:820px)').matches, seen=l.coach_log&&l.coach_log.a&&l.coach_log.a.where||[];
   let done=false;
   const body=document.createElement('div');
   body.innerHTML='<p class="hint">'+(won?'Close this lead as <b>won</b>.':'Close this lead as <b>lost</b>.')+' The result feeds the flood-score calibration (lead outcomes), so record what you actually saw on site.</p>'+
@@ -821,11 +833,13 @@ FG.closeout.open=function(l, stage){
       '<div><label class="fg-lbl" for="coPackage">Package</label><input id="coPackage" type="text" value="'+h(l.package||'')+'" placeholder="e.g. French drain 60 ft"></div>'
     : '<div><label class="fg-lbl" for="coStatus">Result</label><select id="coStatus"><option>Not interested</option><option>Do not contact</option></select></div>'+
       '<div><label class="fg-lbl" for="coReason">Reason</label><select id="coReason"><option value="">Pick one…</option><option>Price</option><option>No water problem</option><option>Went with another company</option><option>DIY</option><option>Not the owner / renter</option><option>No response</option><option>Other</option></select></div>')+
+   '</div>'+
+   '<details class="disclosure co-more mt-2"'+(phone?'':' open')+'><summary>'+FG.icon('chevron-down','chev')+'What you saw on site</summary><div class="co-more-body"><div class="grid-2">'+
    '<div><label class="fg-lbl" for="coAssessed">Assessed on</label><input id="coAssessed" type="date"></div>'+
    '<div><label class="fg-lbl" for="coWater">Standing water confirmed?</label><select id="coWater"><option value="">Not checked</option><option value="true">Yes</option><option value="false">No</option></select></div>'+
    '</div>'+
-   '<fieldset class="co-where"><legend class="fg-lbl">Where was the water?</legend><div class="co-where-grid">'+WATER_WHERE.map(function(w){ return '<label class="co-chk"><input type="checkbox" value="'+w[0]+'">'+w[1]+'</label>'; }).join('')+'</div></fieldset>'+
-   '<label class="fg-lbl" for="coNotes">Notes</label><textarea id="coNotes" rows="2" placeholder="Anything the model should know"></textarea>';
+   '<fieldset class="co-where"><legend class="fg-lbl">Where was the water?</legend><div class="co-where-grid">'+WATER_WHERE.map(function(w){ return '<label class="co-chk"><input type="checkbox" value="'+w[0]+'"'+(seen.some(function(x){ return COACH_WHERE[x]===w[0]; })?' checked':'')+'>'+w[1]+'</label>'; }).join('')+'</div></fieldset>'+
+   '<label class="fg-lbl" for="coNotes">Notes</label><textarea id="coNotes" rows="2" placeholder="Anything the model should know"></textarea></div></details>';
   FG.modal({
    title:(won?'Mark won · ':'Mark lost · ')+(l.name||'lead'), body:body, size:'md', className:'fg-closeout',
    actions:[

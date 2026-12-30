@@ -12,7 +12,7 @@ function restore(mode){
  const wrap=document.getElementById('msgs-'+mode); wrap.innerHTML='';
  (chats[mode]||[]).forEach(m=>addMsg(mode,m.role==='assistant'?'a':m.role,m.content,m.meta));
  if(!(chats[mode]||[]).length){
- const hello={coach:"Coach here. Ask me anything, hit a quick drill on the left, or open a lead from the tracker and press its Coach button — I'll build you the exact call plan.",
+ const hello={coach:"Have a question the steps don't answer? Ask me here, or tap a quick drill to practice.",
  roleplay:"Pick a scenario on the left and press Start. I'll become the prospect and answer the phone. When you're done, press End & Get Graded.",
  review:"Paste a pitch above and press Review — you'll get a score out of 100 and coffee-chat coaching on exactly what to sharpen."}[mode];
  addMsg(mode,'system',hello);
