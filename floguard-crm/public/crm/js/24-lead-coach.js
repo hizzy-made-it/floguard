@@ -217,18 +217,18 @@ function hourLabel(x){ return (x%12||12)+(x<12?' AM':' PM'); }
 function pickHtml(e, l, ctx){
  const due=new Date(S.due), days=[];
  const base=FG.startOfDay?FG.startOfDay():new Date(new Date().setHours(0,0,0,0));
- const far=e.next.days>7, offs=far?[0,30,60,90,120].filter(function(x){ return x>0; }):[0,1,2,3,4,5,6,7];
+ const far=e.next.days>45?'mo':e.next.days>7?'wk':'', offs=far==='mo'?[30,60,90,120]:far==='wk'?[7,14,21,28]:[0,1,2,3,4,5,6,7];
  const cur=Math.round((new Date(due.getFullYear(),due.getMonth(),due.getDate())-base)/864e5);
  offs.forEach(function(k){
   const d=new Date(base); d.setDate(d.getDate()+k);
-  days.push('<button type="button" class="lc-day'+(k===cur?' on':'')+'" aria-pressed="'+(k===cur)+'" data-lc-day="'+k+'"><b>'+(far?(k/30)+' mo':k===0?'Today':d.toLocaleDateString('en-US',{weekday:'short'}))+'</b><span class="num">'+d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'</span></button>');
+  days.push('<button type="button" class="lc-day'+(k===cur?' on':'')+'" aria-pressed="'+(k===cur)+'" data-lc-day="'+k+'"><b>'+(far==='mo'?(k/30)+' mo':far==='wk'?(k/7)+' wk':k===0?'Today':d.toLocaleDateString('en-US',{weekday:'short'}))+'</b><span class="num">'+d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'</span></button>');
  });
  const clash=e.next.type==='visit'?clashOf(l, due):'';
  return '<div class="lc-days">'+days.join('')+'</div>'+
   '<div class="lc-hours">'+HOURS.map(function(x){ const on=due.getHours()===x&&due.getMinutes()===0; return '<button type="button" class="lc-hour num'+(on?' on':'')+'" aria-pressed="'+on+'" data-lc-hour="'+x+'">'+hourLabel(x)+'</button>'; }).join('')+'</div>'+
   '<label class="lc-ql" for="lcDue">Or pick another time</label><input id="lcDue" type="datetime-local" value="'+h(FG.toLocalInput(S.due))+'">'+
   (clash?'<div class="lc-miss">'+FG.icon('triangle-alert')+'<div><b>'+h(clash)+'</b></div></div>':'')+
-  '<label class="lc-ql" for="lcNote">Anything to remember?</label><input id="lcNote" type="text" autocomplete="off" value="'+h(S.note||'')+'" placeholder="Dog in the yard, use the side gate">'+
+  '<label class="lc-ql" for="lcNote">Anything to remember?</label><input id="lcNote" type="text" autocomplete="off" value="'+h(S.note||'')+'" placeholder="'+(e.next.type==='visit'?'Dog in the yard, use the side gate':'Best time to reach them')+'">'+
   (e.text?'<div class="lc-text"><p class="lc-eye">Send this text</p><blockquote class="lc-say">'+h(COACH.textFor(S.step, ctx))+'</blockquote><button type="button" class="btn" data-lc-act="text"'+(FG.phone.best(l)?'':' aria-disabled="true"')+'>'+FG.icon('message-square')+'Open in messages</button></div>':'');
 }
 /** Another visit within an hour of this time. */
