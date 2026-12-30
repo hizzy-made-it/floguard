@@ -275,7 +275,7 @@ async function profileActionCall(){
  const {l}=profileLeadAndCat(); if(!l) return;
  const raw=profileFormPhone()||l.phone||'';
  if(window.FG&&FG.ready){
-  if(!raw){ flashActMsg('Add a phone number first (Contact & deal → Phone), then try Call again.', 'err'); document.getElementById('pfPhone')?.focus(); return; }
+  if(!raw){ flashActMsg('Add a phone number first (Contact & deal → Phone), then try Call again.', 'err'); focusPf('pfPhone'); return; }
   await adoptFormPhone(l, raw);
   FG.dial.start(l, raw, 'call');
   return;
@@ -283,7 +283,7 @@ async function profileActionCall(){
  const phone=normalizeDial(raw);
  if(!phone){
  flashActMsg('Add a phone number first (Contact & deal → Phone), then try Call again.', 'err');
- document.getElementById('pfPhone')?.focus();
+ focusPf('pfPhone');
  return;
  }
  // Persist form phone into lead so table stays in sync
@@ -297,7 +297,7 @@ async function profileActionSms(){
  const {l,cat}=profileLeadAndCat(); if(!l) return;
  const raw=profileFormPhone()||l.phone||'';
  if(window.FG&&FG.ready){
-  if(!raw){ flashActMsg('Add a phone number first, then try Text again.', 'err'); document.getElementById('pfPhone')?.focus(); return; }
+  if(!raw){ flashActMsg('Add a phone number first, then try Text again.', 'err'); focusPf('pfPhone'); return; }
   await adoptFormPhone(l, raw);
   FG.dial.start(l, raw, 'text');
   return;
@@ -305,7 +305,7 @@ async function profileActionSms(){
  const phone=normalizeDial(raw);
  if(!phone){
  flashActMsg('Add a phone number first, then try Text again.', 'err');
- document.getElementById('pfPhone')?.focus();
+ focusPf('pfPhone');
  return;
  }
  l.phone=raw; saveLeads();
@@ -325,7 +325,7 @@ async function profileActionEmail(){
  const email=(profileFormEmail()||l.email||'').trim();
  if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
  flashActMsg('Add a valid email first (Contact & deal → Email), then try Email again.', 'err');
- document.getElementById('pfEmail')?.focus();
+ focusPf('pfEmail');
  return;
  }
  l.email=email; saveLeads();
@@ -338,14 +338,14 @@ async function profileActionEmail(){
 async function profileActionCopyPhone(){
  const {l}=profileLeadAndCat(); if(!l) return;
  const raw=profileFormPhone()||l.phone||'';
- if(!raw){ flashActMsg('No phone on file.', 'err'); document.getElementById('pfPhone')?.focus(); return; }
+ if(!raw){ flashActMsg('No phone on file.', 'err'); focusPf('pfPhone'); return; }
  const ok=await copyText(raw);
  flashActMsg(ok?('Copied phone: '+raw):'Could not copy phone — select and copy manually.', ok?'ok':'err');
 }
 async function profileActionCopyEmail(){
  const {l}=profileLeadAndCat(); if(!l) return;
  const email=(profileFormEmail()||l.email||'').trim();
- if(!email){ flashActMsg('No email on file.', 'err'); document.getElementById('pfEmail')?.focus(); return; }
+ if(!email){ flashActMsg('No email on file.', 'err'); focusPf('pfEmail'); return; }
  const ok=await copyText(email);
  flashActMsg(ok?('Copied email: '+email):'Could not copy email — select and copy manually.', ok?'ok':'err');
 }
@@ -357,6 +357,11 @@ function profileActionWebsite(){
  launchUri(href);
  flashActMsg('Opening website…', 'ok');
 }
+/** Focus a contact field; on a phone it sits under "All details", so open that first. */
+function focusPf(id){
+ window.FG?.coach?.showAll();
+ document.getElementById(id)?.focus();
+}
 function profileActionMaps(){
  const {l}=profileLeadAndCat(); if(!l) return;
  const addr=(document.getElementById('pfAddress')?.value||l.address||'').trim();
@@ -366,6 +371,7 @@ function profileActionMaps(){
 }
 function profileActionCoach(){
  const {l}=profileLeadAndCat(); if(!l) return;
+ if(window.FG&&FG.coach){ FG.coach.open(l); return; }
  closeProfile();
  goTab('coach');
  const box=document.getElementById('in-coach');

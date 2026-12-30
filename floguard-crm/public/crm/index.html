@@ -137,7 +137,15 @@ class FakeLeadsServer {
 
 
 const Q=new URLSearchParams(location.search);
-const leads=f1Leads().concat(window.__extraLeads||[]);
+const day=(d,h)=>{const x=new Date();x.setDate(x.getDate()+d);x.setHours(h,0,0,0);return x.toISOString();};
+const mk=(id,name,address,city,stage,phone,o)=>Object.assign({id,name,contact:name,address,city,stage,phone,phones:[{number:phone,line_type:'mobile',dnc:false,litigator:false,source:'manual',found_at:day(-1,9),scrubbed_at:day(-1,9)}],phone_dnc:false,list:'FrenchDrain',lists:['FrenchDrain'],status:'New',list_status:{FrenchDrain:'New'},notes:'',email:'',source:'website'},o||{});
+window.__extraLeads=[
+ mk(9001,'Tessa Moreno','412 Sample Ln','Port Orange','new','(386) 555-0151',{job_scope:'Back yard holds water for days after every storm. It is up against the lanai.',next_action:{type:'call',due_at:day(0,17),note:'New from the website'}}),
+ mk(9002,'Curtis Bell','88 Example Ct','Ormond Beach','assessment_booked','(386) 555-0152',{status:'Follow up',list_status:{FrenchDrain:'Follow up'},next_action:{type:'visit',due_at:day(1,10),note:'Free yard visit'},coach_log:{a:{stand:'2 days or more',reached:['The foundation','Garage'],tried:['Gutters'],home:'Own it, staying',others:'Spouse or partner'}}}),
+ mk(9003,'Renee Whitlock','1507 Placeholder Dr','New Smyrna Beach','estimate_sent','(386) 555-0153',{status:'Quoted',list_status:{FrenchDrain:'Quoted'},amount:7800,next_action:{type:'call',due_at:day(0,18),note:'Go through the estimate together'},coach_log:{a:{stand:'About a day',reached:['Lanai or patio'],where:['Back yard','Patio or lanai'],outlet:['Swale or ditch'],length:85,matters:'Wants the kids to use the yard',others:'Spouse or partner'},done:{visit:day(-3,11)}}}),
+ mk(9004,'Owen Pratt','26 Madeup Ave','Daytona Beach','won','(386) 555-0154',{status:'Contract signed',list_status:{FrenchDrain:'Contract signed'},amount:6400,next_action:{type:'other',due_at:day(2,9),note:'Agreement, deposit and install date'}})
+];
+const leads=window.__extraLeads.concat(f1Leads());
 const srv=window.__srv=new FakeLeadsServer(leads,{mode:'server'});
 for(const k of Object.keys(localStorage)) if(/^floguard/.test(k)&&!Q.has('keep')) localStorage.removeItem(k);
 localStorage.setItem('floguard_desk_auth_v1',JSON.stringify({token:'demo',user:USER}));
@@ -152,6 +160,7 @@ window.fetch=function(u,o){
  let r=[200,{ok:true}];
  if(fn==='academy-auth') r=[200,{ok:true,user:USER}];
  else if(fn==='academy-leads') r=/^(estimate_|job_|invoice_|jobs_)/.test(b.action||'')?[200,{ok:true,estimates:[],files:[],jobs:[],invoices:[]}]:srv.handle(b);
+ else if(fn==='leads') r=[200,{ok:true,versions:[]}];
  else if(fn==='academy-drafts') r=[200,{ok:true,drafts:[]}];
  else if(fn==='fsi-parcels') r=[200,{ok:true,source:'fixtures',count:0,parcels:[],cells:[],events:[],rows:[],features:[]}];
  else if(fn==='academy-chat') r=[200,{ok:true,choices:[{message:{role:'assistant',content:'Demo answer.'}}]}];
@@ -164,6 +173,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
 <link rel="stylesheet" href="css/tokens.css?v=3df9c790a9">
 <link rel="stylesheet" href="css/app.css?v=0f9c966bb6">
 <link rel="stylesheet" href="css/leads-next.css?v=e8f118a86f">
+<link rel="stylesheet" href="css/lead-coach.css?v=6a0a72af98">
 <link rel="stylesheet" href="css/map-next.css?v=7b090498c5">
 <link rel="stylesheet" href="css/estimates.css?v=e5959930ec">
 <link rel="stylesheet" href="css/estimate-files.css?v=dc1d94bf03">
@@ -357,6 +367,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
   </div>
   <div class="toolbar-row">
    <label class="search-field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Search leads</span><input type="search" id="search" placeholder="Search name, phone, email, notes…"></label>
+   <button type="button" class="btn mob-only" id="mobFilters" aria-expanded="false" aria-controls="filterChips"><svg class="ic" aria-hidden="true"><use href="#i-list-filter"/></svg>Filters<b class="mf-n num"></b></button>
    <label class="select-field"><span class="sr-only">Industry</span><select id="industry" title="Filters list silently — industry is edited on the prospect card"><option value="">All industries</option></select></label>
    <label class="select-field"><span class="sr-only">City or area</span><select id="cityFilter" title="Filters list silently — city is edited on the prospect card"><option value="">All cities</option></select></label>
    <label class="due-filter" id="dueThisMonthFilter" title="Show Maintenance leads whose next service falls in the current month">
@@ -445,9 +456,10 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
 <!-- ============ COACH ============ -->
 <section class="panel" id="p-coach" aria-labelledby="h-coach">
  <header class="page-head"><div class="page-title">
- <h1 id="h-coach">AI coach</h1>
+ <h1 id="h-coach">Coach</h1>
  <p class="sub">Trained on FloGuard Sales Docs for <b>French drains</b> (engineered systems), <b>sump pumps</b> (crawlspace + battery backup), <b>yard drainage</b> (lanai, patio &amp; grading), <b>maintenance</b> (storm-readiness plans) and <b>property management</b> (B2B portfolio programs). Ask anything, drill objections, or game-plan a lead. Prices come only from the playbook.</p>
  </div></header>
+ <section class="card coach-leads" id="coachLeads" aria-label="Coach a lead"></section>
  <div class="chatgrid">
  <div class="side">
  <div class="card kv">
@@ -872,8 +884,9 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
  <button type="button" class="btn btn--icon ghost" id="pfClose" title="Close" aria-label="Close lead"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
  </div>
  <div class="badges" id="pfBadges"></div>
+ <section id="pfCoach" class="pf-coach" aria-label="Coach"></section>
  <section id="pfPreliminary" class="wfs-card" aria-live="polite" hidden></section>
- <div class="wfs-card" id="pfFitness" hidden></div>
+ <div class="wfs-card" id="pfFitness" data-more hidden></div>
  <div class="act-row">
  <div class="actbar" id="pfActBar"></div>
  <div class="ext-actions" id="pfExtActions" hidden></div>
@@ -926,12 +939,13 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
  <form class="quick-note" id="pfQuickNote"><label class="sr-only" for="pfQuickNoteText">Add a note</label><input id="pfQuickNoteText" type="text" placeholder="Add a note and press Enter" autocomplete="off"><button type="submit" class="btn btn--sm">Add note</button></form>
  <div id="pfTimeline" class="timeline">No activity yet.</div>
  </div>
- <div class="sec">
+ <button type="button" class="btn mob-only" id="pfMore" aria-expanded="false">All details<svg class="ic" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+ <div class="sec" data-more>
  <h3>Causes</h3>
  <div class="cause-checks full" id="pfCauses"></div>
  <p class="hint mt-2">Each cause has its own status. Coach, queue draft and the list tabs use the active cause only.</p>
  </div>
- <div class="sec" id="pfMgmtSec" style="display:none">
+ <div class="sec" data-more id="pfMgmtSec" style="display:none">
  <h3>Management company (B2B)</h3>
  <div class="mgmt-row">
  <div>
@@ -954,7 +968,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
  </div>
  <p class="hint mt-2">Property managers / HOAs for portfolio outreach. Companies are saved in this browser and ride along with the lead on sync.</p>
  </div>
- <div class="sec" id="pfMntSec" style="display:none">
+ <div class="sec" data-more id="pfMntSec" style="display:none">
  <h3>Maintenance schedule</h3>
  <div class="grid-2">
  <div><label for="pfMntLast">Last service</label><input id="pfMntLast" type="date"></div>
@@ -972,7 +986,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
  </div>
  <p class="hint mt-2">Use Leads → Maintenance → <b>Due this month</b> for the callback list. Changing last service + frequency auto-fills next due if empty.</p>
  </div>
- <div class="sec">
+ <div class="sec" data-more>
  <h3>Location &amp; industry</h3>
  <div><label for="pfAddress">Site address</label><input id="pfAddress" placeholder="123 Palm Ave, Port Orange, FL 32127"></div>
  <div class="grid-3 mt-2">
@@ -986,7 +1000,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
  </div>
  <p class="hint mt-2">FSI map leads use <b>public property-appraiser</b> owner + site address. Phone/email are not on the tax roll — fill after skip-trace or LeadAgent enrich. DNC still applies before dialing.</p>
  </div>
- <div class="sec">
+ <div class="sec" data-more>
  <h3>Contact &amp; deal</h3>
  <div class="grid-2">
  <div><label for="pfPhone">Phone</label><input id="pfPhone" placeholder="not on tax roll — enrich"></div>
@@ -1000,7 +1014,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
  <div><label for="pfFollow">Next follow-up</label><input id="pfFollow" type="datetime-local"></div>
  </div>
  </div>
- <div class="sec">
+ <div class="sec" data-more>
  <h3>Notes &amp; context</h3>
  <p class="hint">Call notes, DNS lines and research live here (not on the list grid).</p>
  <textarea id="pfNotes" aria-label="Notes" placeholder="Notes, fitness gaps, next steps…"></textarea>
@@ -1011,7 +1025,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
  <button type="button" class="btn danger" id="pfDelete">Delete forever</button>
  </div>
  </div>
- <div class="sec">
+ <div class="sec" data-more>
  <h3>Log activity (detailed)</h3>
  <div class="grid-2">
  <div><label for="pfLogType">Type</label>
@@ -1030,7 +1044,7 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
  <textarea id="pfLogDetail" placeholder="What happened?"></textarea>
  <div class="btn-row mt-2"><button type="button" class="btn o" id="pfLogSave">Log activity</button></div>
  </div>
- <div class="sec">
+ <div class="sec" data-more>
  <h3>Category playbook</h3>
  <div id="pfPlaybook" class="hint"></div>
  </div>
@@ -1064,11 +1078,11 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
 </div>
 
 <script src="js/01-data.js?v=c4b32b4141"></script>
-<script src="js/02-crm-core.js?v=a0688681ba"></script>
+<script src="js/02-crm-core.js?v=3a3ea05ae8"></script>
 <script src="js/03-ai-prompts.js?v=d3a8932dc7"></script>
 <script src="js/04-state.js?v=6394045867"></script>
 <script src="js/05-nav.js?v=9260a5b3a3"></script>
-<script src="js/06-leads.js?v=282b917620"></script>
+<script src="js/06-leads.js?v=cbb5802ce0"></script>
 <script src="js/07-chat.js?v=611000fd68"></script>
 <script src="js/08-roleplay.js?v=fe2cb3c5b5"></script>
 <script src="js/09-review.js?v=a321b45871"></script>
@@ -1080,15 +1094,17 @@ window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Erro
 <script src="js/15-docs.js?v=3ea3e567de"></script>
 <script src="js/16-fsi-map.js?v=28fcd228c8"></script>
 <script src="js/17-shell.js?v=93b657117f"></script>
-<script src="js/18-leads-next.js?v=6a2d986028"></script>
+<script src="js/18-leads-next.js?v=cda453d4f4"></script>
 <script src="js/18b-leads-views.js?v=6f9d6e5b05"></script>
 <script src="js/18c-leads-enrich.js?v=75f9d0a367"></script>
-<script src="js/18d-leads-drawer.js?v=7ba1b4aec9"></script>
+<script src="js/18d-leads-drawer.js?v=73dc29b655"></script>
 <script src="js/19a-map-pure.js?v=9306ef62dd"></script>
 <script src="js/19-map-next.js?v=3f2039546b"></script>
 <script src="js/22-preliminary.js?v=f1c062eee6"></script>
 <script src="js/20-estimates.js?v=e3c4228f76"></script>
 <script src="js/23-estimate-files.js?v=a6112537d2"></script>
+<script src="js/24a-coach-pure.js?v=ebb266a156"></script>
+<script src="js/24-lead-coach.js?v=cb4deeebf4"></script>
 <script src="js/21-push.js?v=4363dfb075"></script>
 </div><!-- /appRoot -->
 </body>

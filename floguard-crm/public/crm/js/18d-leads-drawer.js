@@ -19,6 +19,7 @@ D.paint=function(l){
  paintPhones(l);
  D.paintExt(l);
  paintActBar(l);
+ FG.coach?.paintDrawer(l);
 };
 D.refresh=function(l){ if(typeof paintProfileForm==='function') paintProfileForm(l); };
 D.refreshIfOpen=function(l){ if(l && profileLeadId!=null && String(profileLeadId)===String(l.id)) D.refresh(l); };

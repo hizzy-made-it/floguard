@@ -533,7 +533,9 @@ FG.dial.explainBlocked=function(l, p, kind){
  * The only path from the UI to tel:/sms:. Never dials by itself: always the user's click.
  * Blocked (DNC/litigator/do-not-contact) numbers stop here; not-scrubbed numbers ask first.
  */
-FG.dial.start=async function(l, number, kind){
+/** opts.quiet: the caller logs the outcome itself (lead coach). opts.text: body for a text message. */
+FG.dial.start=async function(l, number, kind, opts){
+ opts=opts||{};
  kind=kind==='text'||kind==='sms'?'text':'call';
  number=String(number||'').trim();
  if(!l) return false;
@@ -550,10 +552,10 @@ FG.dial.start=async function(l, number, kind){
  if(kind==='call') launchUri('tel:'+dig);
  else {
   const cat=categoryKey(activeCause(l));
-  launchUri(typeof smsTemplate==='function'?smsTemplate(l, cat, number):'sms:'+dig);
+  launchUri(opts.text?'sms:'+dig+'?body='+encodeURIComponent(opts.text):typeof smsTemplate==='function'?smsTemplate(l, cat, number):'sms:'+dig);
  }
  FG.emit('fg:dialed', {lead:l, number:number, kind:kind});
- setTimeout(function(){ FG.outcome.open(l, number, kind); }, 250);
+ if(!opts.quiet) setTimeout(function(){ FG.outcome.open(l, number, kind); }, 250);
  return true;
 };
 FG.outcome={};
