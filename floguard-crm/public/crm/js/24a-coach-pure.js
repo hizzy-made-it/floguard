@@ -151,7 +151,7 @@ var COACH = (function () {
     return [
       { id: 'ready', kind: 'do', title: 'Before you call', facts: true, recap: true, acts: ['call', 'estimates'], body: 'Have the estimate open. Call when they can look at it with you.' },
       { id: 'open', kind: 'say', title: 'Start with the problem', say: hello(ctx) + ' Do you have a few minutes to go through the estimate?' + (r ? ' ' + r : ''), body: 'Say it the way they told you. It reminds them why they called.' },
-      { id: 'walk', kind: 'say', title: 'Walk through the plan', say: 'Here\'s what we\'d do, where the water goes, and what it costs.', body: 'Say the price once. Then stop talking and let them think.' },
+      { id: 'walk', kind: 'say', title: 'Walk through the plan', say: 'Here\'s what we\'d do, where the water goes, and what it costs.', body: 'Say the price once. Then stop talking and let them think.', acts: ['estimates'] },
       { id: 'stop', kind: 'ask', title: 'Find what\'s in the way', say: 'What would you need to see to go ahead?', ask: ['stopper'], answers: true },
       { id: 'askit', kind: 'say', title: 'Ask for the job', say: 'Would you like me to put you on the schedule?', body: 'Ask it plainly, then wait for the answer.' },
       { id: 'end', kind: 'end', title: 'What did they say?' }

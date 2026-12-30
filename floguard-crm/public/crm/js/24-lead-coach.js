@@ -191,7 +191,7 @@ function actsHtml(c, l){
    return '<button type="button" class="btn'+(a==='call'&&!off&&c.acts[0]==='call'?' p':'')+'" data-lc-act="'+a+'"'+(off?' aria-disabled="true"':'')+'>'+FG.icon(ic)+(off&&a==='call'?(any?'Can\'t call':'No phone yet'):label)+'</button>';
   }
   if(a==='maps') return '<button type="button" class="btn p" data-lc-act="maps">'+FG.icon('map')+'Directions</button>';
-  if(a==='estimates') return '<button type="button" class="btn'+(c.acts[0]==='estimates'?' p':'')+'" data-lc-act="estimates">'+FG.icon('folder-open')+'See estimates</button>';
+  if(a==='estimates') return '<button type="button" class="btn'+(c.id==='write'?' p':'')+'" data-lc-act="estimates">'+FG.icon('folder-open')+'See estimates</button>';
   return '';
  }).join('')+'</div>';
 }
