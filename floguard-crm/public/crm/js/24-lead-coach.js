@@ -385,6 +385,8 @@ root.addEventListener('change', function(e){
 document.addEventListener('keydown', function(e){
  if(!S||FG.modalOpen()) return;
  if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); C.close(); return; }
+ // Shift+Tab from the panel itself goes round to the last button, not out behind the coach.
+ if(e.key==='Tab'&&e.shiftKey&&document.activeElement===panel){ const f=FG.focusables(panel); if(f.length){ e.preventDefault(); f[f.length-1].focus(); } return; }
  FG.trapTab(panel, e);
 }, true);
 async function doAct(a, l){
