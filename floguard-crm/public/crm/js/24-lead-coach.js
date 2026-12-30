@@ -54,6 +54,9 @@ function ctxOf(l){
 C.stepOf=function(l){ return COACH.stepOf(FG.stageOf(l), l&&l.coach_log); };
 C.stepInfo=function(l){ return COACH.STEP[C.stepOf(l)]; };
 
+/** "today 5:00 PM", "overdue 5:00 PM": the shared due label, worded to sit inside a sentence. */
+function dueText(iso){ return FG.fmtDue(iso).replace(' · ', ' ').replace(/^(Today|Tomorrow|Overdue)/, function(m){ return m.toLowerCase(); }); }
+
 /* ---------------- saving ---------------- */
 function change(fn){
  const l=lead(); if(!l) return;
@@ -160,7 +163,7 @@ function factsHtml(l){
  const rows=[]; const p=FG.phone.best(l)||FG.phone.primary(l); const t=FG.tasks.of(l);
  if(p){ const st=FG.phone.state(p, l); rows.push(['Phone', '<span class="num">'+h(p.number)+'</span>'+(st.blocked?' <span class="ph-chip bad">Don\'t call</span>':'')]); }
  else rows.push(['Phone', 'None yet']);
- if(t) rows.push(['Planned', h((t.note||FG.TASK_LABEL[t.type])+', '+FG.fmtDue(t.due_at).replace(' · ', ' '))]);
+ if(t) rows.push(['Planned', h((t.note||FG.TASK_LABEL[t.type])+', '+dueText(t.due_at))]);
  if(l.job_scope) rows.push(['They wrote', h(l.job_scope)]);
  const notes=String(l.notes||'').trim();
  if(notes && notes!==String(l.job_scope||'').trim()) rows.push(['Notes', notes.length>220?'<details class="lc-long"><summary>'+h(notes.slice(0,200))+'… <b>More</b></summary>'+h(notes.slice(200))+'</details>':h(notes)]);
@@ -197,7 +200,7 @@ function askHtml(id, v, title){
  if(q.type==='text') return '<div class="lc-q">'+(title?'<label class="lc-ql" for="lcf_'+id+'">'+h(title)+'</label>':'')+'<textarea id="lcf_'+id+'" data-lc-field="'+id+'" rows="3" placeholder="'+h(q.placeholder)+'">'+h(v||'')+'</textarea></div>';
  if(q.type==='number') return '<div class="lc-q"><label class="lc-ql" for="lcf_'+id+'">'+h(q.short)+'</label><div class="lc-num"><input id="lcf_'+id+'" type="number" inputmode="numeric" min="0" step="1" data-lc-field="'+id+'" placeholder="'+h(q.placeholder)+'" value="'+h(v==null?'':v)+'"><span>'+h(q.unit)+'</span></div></div>';
  const many=q.type==='many', arr=Array.isArray(v)?v:(v?[v]:[]);
- return '<div class="lc-q" role="group" '+(title?'aria-labelledby="lcq_'+id+'"':'aria-label="'+h(q.short)+'"')+'>'+head+(many?'<p class="lc-many">Tap all that fit</p>':'')+'<div class="lc-opts">'+
+ return '<div class="lc-q" role="group" '+(title?'aria-labelledby="lcq_'+id+'"':'aria-label="'+h(q.short)+'"')+'>'+head+(many?'<p class="lc-many">Tap all that fit</p>':'')+'<div class="lc-opts'+(q.options.length>4?' two':'')+(many?' many':'')+'">'+
   q.options.map(function(o){ const on=arr.indexOf(o)>=0; return '<button type="button" class="lc-opt'+(on?' on':'')+'" aria-pressed="'+on+'" data-lc-q="'+id+'" data-v="'+h(o)+'">'+FG.icon('check')+'<span>'+h(o)+'</span></button>'; }).join('')+'</div></div>';
 }
 function endsHtml(){
@@ -241,7 +244,7 @@ function resultHtml(l){
  const r=S.result, next=C.stepOf(l), t=FG.tasks.of(l);
  const go=r.step!==next&&next!=='check';
  return '<div class="lc-done" role="status"><span class="lc-tick">'+FG.icon('check')+'</span><h2 id="lcTitle">'+h(r.label)+'</h2>'+
-  (t?'<p>'+h('Next: '+(t.note||FG.TASK_LABEL[t.type])+', '+FG.fmtDue(t.due_at)+'.')+'</p>':'<p>Nothing left to do here.</p>')+
+  (t?'<p>'+h('Next: '+(t.note||FG.TASK_LABEL[t.type])+', '+dueText(t.due_at)+'.')+'</p>':'<p>Nothing left to do here.</p>')+
   '<p class="lc-tip">Saved to this lead. Nothing was sent to the customer.</p>'+
   '<div class="lc-acts"><button type="button" class="btn p" data-lc="close">Done</button>'+(go?'<button type="button" class="btn" data-lc-step="'+next+'">See '+h(COACH.STEP[next].title.toLowerCase())+'</button>':'')+'</div></div>';
 }
@@ -395,7 +398,7 @@ async function doAct(a, l){
 function nextLine(l){
  const t=FG.tasks.of(l), info=C.stepInfo(l);
  if(!t) return {text:'Next: '+info.title.toLowerCase(), cls:''};
- return {text:(t.note||FG.TASK_LABEL[t.type])+', '+FG.fmtDue(t.due_at).replace(' · ', ' '), cls:FG.dueBucket(t.due_at)||'', icon:FG.TASK_ICON[t.type]};
+ return {text:(t.note||FG.TASK_LABEL[t.type])+', '+dueText(t.due_at), cls:FG.dueBucket(t.due_at)||'', icon:FG.TASK_ICON[t.type]};
 }
 /** The phone card for one lead (the table cell is hidden on a desktop). */
 C.cardCell=function(l){

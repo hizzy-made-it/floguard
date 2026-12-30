@@ -99,23 +99,23 @@ var COACH = (function () {
     out.push({ id: 'open', kind: 'say', title: 'Open the call', say: hello(ctx) + open, body: 'Then stop and let them answer.', vm: true });
 
     if (ctx.variant === 'service') {
-      out.push({ id: 'q1', kind: 'ask', title: 'Ask about the pump', say: 'When did anyone last test it?', ask: ['tested'] });
-      out.push({ id: 'q2', kind: 'ask', title: 'Ask about storms', say: 'If the power goes out, does the pump have a battery?', ask: ['backup'] });
+      out.push({ id: 'q1', kind: 'ask', title: 'The pump', say: 'When did anyone last test it?', ask: ['tested'] });
+      out.push({ id: 'q2', kind: 'ask', title: 'When the power goes out', say: 'If the power goes out, does the pump have a battery?', ask: ['backup'] });
       out.push({ id: 'pitch', kind: 'say', title: 'Tell them why it matters', say: 'Pumps can fail quietly, and the first big storm is a bad time to find out. We test the pump, clean the basin and check the discharge line and battery.', body: 'If they ask the price of a service plan, say you\'ll confirm it in writing.' });
     } else if (ctx.variant === 'manager') {
-      out.push({ id: 'q1', kind: 'ask', title: 'Ask how many', say: 'How many properties do you look after?', ask: ['doors'] });
-      out.push({ id: 'q2', kind: 'ask', title: 'Ask who says yes', say: 'Who approves repairs like this, you or the owners?', ask: ['approver'] });
+      out.push({ id: 'q1', kind: 'ask', title: 'How many properties', say: 'How many properties do you look after?', ask: ['doors'] });
+      out.push({ id: 'q2', kind: 'ask', title: 'Who says yes', say: 'Who approves repairs like this, you or the owners?', ask: ['approver'] });
       out.push({ id: 'pitch', kind: 'say', title: 'Offer the first step', say: 'Let us walk your worst property for free. You get a written plan you can send to the owner. Which one gives you the most trouble?' });
     } else {
-      if (ctx.variant === 'pump') out.push({ id: 'q0', kind: 'ask', title: 'Ask about the smell', say: 'Does the crawlspace or garage ever smell musty after rain?', ask: ['musty'] });
-      out.push({ id: 'q1', kind: 'ask', title: 'Ask how long it stands', say: 'After a hard rain, how long does the water stand?', ask: ['stand'] });
-      out.push({ id: 'q2', kind: 'ask', title: 'Ask what it reaches', say: 'Has it reached the foundation, the lanai or inside?', ask: ['reached'] });
-      out.push({ id: 'q3', kind: 'ask', title: 'Ask what they tried', say: 'What have you tried already?', ask: ['tried'] });
-      out.push({ id: 'q4', kind: 'ask', title: 'Ask about the home', say: 'How long have you owned the home? Any plans to sell?', ask: ['home'] });
+      if (ctx.variant === 'pump') out.push({ id: 'q0', kind: 'ask', title: 'The smell', say: 'Does the crawlspace or garage ever smell musty after rain?', ask: ['musty'] });
+      out.push({ id: 'q1', kind: 'ask', title: 'How long it stands', say: 'After a hard rain, how long does the water stand?', ask: ['stand'] });
+      out.push({ id: 'q2', kind: 'ask', title: 'What it reaches', say: 'Has it reached the foundation, the lanai or inside?', ask: ['reached'] });
+      out.push({ id: 'q3', kind: 'ask', title: 'What they tried', say: 'What have you tried already?', ask: ['tried'] });
+      out.push({ id: 'q4', kind: 'ask', title: 'The home', say: 'How long have you owned the home? Any plans to sell?', ask: ['home'] });
       out.push({ id: 'pitch', kind: 'say', title: 'Tell them you can help', say: (recap(ctx) ? recap(ctx) + ' ' : '') + 'That\'s the kind of thing we fix. The visit is free, and it shows what your yard really needs.', body: 'If a simple regrade would fix it, tell them that. Being straight with people wins the job.' });
     }
     out.push({
-      id: 'book', kind: 'ask', title: 'Ask for the visit',
+      id: 'book', kind: 'ask', title: 'Set the visit',
       say: ctx.days ? 'I can come by ' + ctx.days + '. Is morning or afternoon better? It takes about 30 minutes.' : 'What day works for a 30 minute walk through? Is morning or afternoon better?',
       ask: ['others'], askTitle: 'Who else should be there?'
     });
@@ -130,7 +130,7 @@ var COACH = (function () {
       { id: 'out', kind: 'ask', title: 'Find where it can go', body: 'Look for the lowest spot. Check the downspouts too.', ask: ['outlet'] },
       { id: 'size', kind: 'ask', title: 'Measure it', body: 'Walk the line you would dig.', ask: ['length', 'inway'] },
       { id: 'pics', kind: 'do', title: 'Take four photos', list: ['The whole problem area', 'A close up of the worst spot', 'Where the water will drain to', 'How you get a machine in'], body: 'Use your phone camera. You\'ll want these for the estimate.' },
-      { id: 'care', kind: 'ask', title: 'Ask what matters', say: 'If this were fixed, what would that change for you?', ask: ['matters', 'others'], askTitle: '' },
+      { id: 'care', kind: 'ask', title: 'What matters to them', say: 'If this were fixed, what would that change for you?', ask: ['matters', 'others'], askTitle: '' },
       { id: 'next', kind: 'say', title: 'Tell them what happens next', say: 'I\'ll write up what I found and send you a price in writing. Then I\'ll call you and we\'ll go through it together.', body: 'Don\'t give a price in the yard unless you\'re sure of it.' },
       { id: 'end', kind: 'end', title: 'How did it go?' }
     ];

@@ -50,6 +50,9 @@
 .lc-q{margin-top:20px}
 .lc-many{margin:0 0 8px;font-size:var(--fs-13);color:var(--text-2)}
 .lc-opts{display:grid;gap:8px}
+.lc-opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lc-opts.two .lc-opt{padding:10px 12px;gap:10px;font-size:var(--fs-15);line-height:1.25}
+.lc-opts.many .lc-opt .ic{border-radius:var(--r-sm)}
 .lc-opt{display:flex;align-items:center;gap:12px;min-height:50px;padding:10px 16px;border:1.5px solid var(--input-border);border-radius:var(--r-lg);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-16);font-weight:520;text-align:left;cursor:pointer;transition:background-color .15s var(--ease),border-color .15s var(--ease),transform .1s var(--ease)}
 .lc-opt:active,.lc-end:active,.lc-day:active,.lc-hour:active{transform:scale(.98)}
 .lc-opt .ic{flex:none;width:20px;height:20px;padding:3px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--input-border);color:transparent;stroke-width:3.5;transition:background-color .15s,color .15s}
