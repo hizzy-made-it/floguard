@@ -10,7 +10,7 @@ from lead_pages import DEFAULT_URL, FIELDS
 log=logging.getLogger('fieldflow')
 ROOT='https://api-production-7170c0a5.up.railway.app/api/flow'
 DAY=86400
-LAYOUT='branded-2'
+LAYOUT='branded-3'
 def key(s): return hashlib.sha256(s.encode()).hexdigest()
 def encode(data): return base64.b64encode(data).decode()
 def secret(): return os.getenv('LEAD_FORWARD_SECRET','').strip()

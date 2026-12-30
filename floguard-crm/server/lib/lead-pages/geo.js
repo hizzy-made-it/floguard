@@ -367,6 +367,7 @@ export function lowGround(elev) {
 /** Everything the page needs, best effort, in about 25 s worst case. */
 export async function enrichAddress(address, city, opts = {}) {
   const out = { geo: null, parcel: null, front: null, frame: null, aerial: null, elev: null };
+  const started = Date.now();
   opts={...opts,timeoutMs:Math.min(opts.timeoutMs||4800,4800)};
   out.geo = await geocode(address, city, opts);
   if (!out.geo) return out;
@@ -380,5 +381,7 @@ export async function enrichAddress(address, city, opts = {}) {
   out.elev = elev;
   // The lot's own heights decide whether the map is verified, so the picture's grid waits until they are in.
   out.grid = opts.plan && elev ? await sampleFrame(out.frame, opts) : null;
+  // USGS often answers the second time. Callers wait 58 s, so ask again only with room for a full request.
+  if (opts.plan && elev && !out.grid && Date.now() - started < 40000) out.grid = await sampleFrame(out.frame, opts);
   return out;
 }

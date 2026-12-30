@@ -53,10 +53,16 @@ const single=async (url,o)=>{
   return ++asked>1?new Response('busy',{status:503}):full(url,o);
 };
 const noGrid=await map({address:addr,city:'Daytona Beach'},{fetchImpl:single,timeoutMs:300,heightsMs:300});
-assert.equal(asked,2);
+assert.equal(asked,3);
 assert.equal(noGrid.grid,null);
 assert.equal(noGrid.verified,plan.verified);
 assert.ok(noGrid.samples>=12);
+// One busy answer for the picture's heights is asked again.
+let tries=0;
+const busyOnce=async (url,o)=>url.includes('getSamples')&&++tries===2?new Response('busy',{status:504}):full(url,o);
+const again=await map({address:addr,city:'Daytona Beach'},{fetchImpl:busyOnce,timeoutMs:300,heightsMs:300});
+assert.equal(tries,3);
+assert.deepEqual(again.grid,plan.grid);
 state='415 S HALIFAX AVE';assert.equal(await findParcel(pt,addr,options),null);
 state='417 N HALIFAX AVE';assert.equal(await findParcel(pt,addr,options),null);
 state='415 N HALIFAX AVE UNIT 216';const units=await enrichAddress(addr,'Daytona Beach',options);assert.equal(units.ambiguous,true);assert.equal(units.parcel,null);
