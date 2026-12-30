@@ -316,10 +316,12 @@ function finish(){
    if(e.done) s.edits.done[e.done]=new Date().toISOString();
    if(e.undone) s.edits.done[e.undone]=undefined;
    s.dirty=false;
+   let oldDate=false; // remembered, because the first try already clears it on this device
    const fields=function(from){
     const f={coach_log:COACH.withEdits(from.coach_log, s.edits), next_action:e.next?{type:e.next.type, due_at:due, note:e.next.note+(note?'. '+note:'')}:null};
     // The old follow-up date shows again as soon as there is no next action, so it goes with this ending.
-    if(from.next_follow_up_at) f.next_follow_up_at='';
+    if(from.next_follow_up_at) oldDate=true;
+    if(oldDate) f.next_follow_up_at='';
     return f;
    };
    const send=async function(){ const r=await FG.sync.patch(l, fields(l), {rebase:fields}); FG.tasks.reload(); return r.ok; };
