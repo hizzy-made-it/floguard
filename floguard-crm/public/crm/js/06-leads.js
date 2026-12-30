@@ -518,7 +518,7 @@ function render(){
  paintCauseTabCounts();
  document.getElementById('stats').innerHTML=
  `Showing <b class="num">${shown}</b> of <span class="num">${state.filter(isWorkspaceLead).length}</span> leads`+
- (view!=='All'?' · status shown for <b>'+esc(causeLabel(view))+'</b>':' · status shown for each lead\'s primary cause')+
+ '<span class="st-more">'+(view!=='All'?' · status shown for <b>'+esc(causeLabel(view))+'</b>':' · status shown for each lead\'s primary cause')+'</span>'+
  (view==='Maintenance'?(' · due this month: <b>'+dueCount+'</b>'):'')+
  (dueOnly?' · <b>Due filter on</b>':'')+
  (ind?(' · industry: <b>'+esc(ind)+'</b>'):'')+

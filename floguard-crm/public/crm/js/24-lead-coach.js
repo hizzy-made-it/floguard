@@ -80,7 +80,7 @@ root.innerHTML='<div class="lc-scrim" data-lc="close"></div><section class="lc-p
  '<div class="lc-body" id="lcBody"></div>'+
  '<footer class="lc-foot" id="lcFoot"></footer></section>';
 document.body.appendChild(root);
-const panel=root.querySelector('.lc-panel');
+const panel=root.querySelector('.lc-panel'), appRoot=document.getElementById('appRoot');
 const body=root.querySelector('#lcBody');
 const foot=root.querySelector('#lcFoot');
 
@@ -92,6 +92,7 @@ C.open=function(l, opts){
  S={id:l.id, step:step, i:opts.i||0, dir:1, end:null, dialed:opts.dialed||null, dirty:false, prev:document.activeElement, result:null};
  root.hidden=false;
  document.documentElement.classList.add('lc-open');
+ if(appRoot) appRoot.inert=true;
  paint();
  setTimeout(function(){ panel.focus({preventScroll:true}); }, 0);
 };
@@ -102,6 +103,7 @@ C.close=async function(){
  S=null; remember();
  root.hidden=true;
  document.documentElement.classList.remove('lc-open');
+ if(appRoot) appRoot.inert=false;
  if(prev&&prev.isConnected){ try{ prev.focus({preventScroll:true}); }catch(e){} }
  render();
  if(l&&FG.drawer) FG.drawer.refreshIfOpen(l);
@@ -158,7 +160,7 @@ function factsHtml(l){
  const rows=[]; const p=FG.phone.best(l)||FG.phone.primary(l); const t=FG.tasks.of(l);
  if(p){ const st=FG.phone.state(p, l); rows.push(['Phone', '<span class="num">'+h(p.number)+'</span>'+(st.blocked?' <span class="ph-chip bad">Don\'t call</span>':'')]); }
  else rows.push(['Phone', 'None yet']);
- if(t) rows.push(['Planned', h(FG.TASK_LABEL[t.type]+', '+FG.fmtDue(t.due_at))]);
+ if(t) rows.push(['Planned', h((t.note||FG.TASK_LABEL[t.type])+', '+FG.fmtDue(t.due_at).replace(' · ', ' '))]);
  if(l.job_scope) rows.push(['They wrote', h(l.job_scope)]);
  const notes=String(l.notes||'').trim();
  if(notes && notes!==String(l.job_scope||'').trim()) rows.push(['Notes', notes.length>220?'<details class="lc-long"><summary>'+h(notes.slice(0,200))+'… <b>More</b></summary>'+h(notes.slice(200))+'</details>':h(notes)]);
@@ -393,7 +395,7 @@ async function doAct(a, l){
 function nextLine(l){
  const t=FG.tasks.of(l), info=C.stepInfo(l);
  if(!t) return {text:'Next: '+info.title.toLowerCase(), cls:''};
- return {text:FG.TASK_LABEL[t.type]+' '+FG.fmtDue(t.due_at)+(t.note?' · '+t.note:''), cls:FG.dueBucket(t.due_at)||'', icon:FG.TASK_ICON[t.type]};
+ return {text:(t.note||FG.TASK_LABEL[t.type])+', '+FG.fmtDue(t.due_at).replace(' · ', ' '), cls:FG.dueBucket(t.due_at)||'', icon:FG.TASK_ICON[t.type]};
 }
 /** The phone card for one lead (the table cell is hidden on a desktop). */
 C.cardCell=function(l){
