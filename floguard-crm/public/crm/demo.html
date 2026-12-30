@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0B0F1A">
+<link rel="manifest" href="/crm/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/crm/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FloGuard">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex"><title>DEMO FLOGUARD SALES REV</title>
+<link rel="preload" href="fonts/InterVariable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+/* DEMO ONLY: made-up leads, fake API. Nothing here reaches the live CRM. */
+(function(){
+const USER = { id: 'u_smoke', username: 'smoke', role: 'admin', tokens_used: 12500, tokens_limit: 50000, locked: false };
+
+const day = 86400000;
+const iso = (ms) => new Date(ms).toISOString();
+function todayAt(h, m = 0, offsetDays = 0) { const d = new Date(); d.setHours(h, m, 0, 0); d.setDate(d.getDate() + offsetDays); return d.toISOString(); }
+
+/** Leads covering every phone state the UI must handle. */
+function f1Leads() {
+  const now = Date.now();
+  return [
+    { id: 1, name: 'Marisol Vega', city: 'Port Orange', address: '412 Heron Bay Dr, Port Orange, FL 32127', zip: '32127', industry: 'Homeowner', list: 'FrenchDrain', lists: ['FrenchDrain', 'YardDrainage'], list_status: { FrenchDrain: 'Interested', YardDrainage: 'New' }, status: 'Interested', phone: '(386) 555-0142', email: 'mvega@example.org', notes: 'Standing water by slab 3 days after storms.', amount: 8400, source: 'fsi-map', parcel_id: '6303-01-00-0420',
+      phones: [{ number: '(386) 555-0142', line_type: 'mobile', dnc: false, litigator: false, source: 'batchdata', confidence: 0.85, name_match: 'match', found_at: iso(now - 3 * day) }],
+      phone_dnc: false, phone_line_type: 'mobile', phone_source: 'batchdata', phone_confidence: 0.85, enriched_at: iso(now - 3 * day), stage_changed_at: iso(now - 4 * day) },
+    { id: 2, name: 'Coastal Property Pros', city: 'Daytona Beach', address: '220 Beach St, Daytona Beach, FL 32114', zip: '32114', industry: 'Property management company', list: 'PropertyMgmt', lists: ['PropertyMgmt'], list_status: { PropertyMgmt: 'Quoted' }, status: 'Quoted', phone: '(386) 555-0199', contact: 'Dana', notes: '40 doors, wet-season complaints.', amount: 15000,
+      phones: [{ number: '(386) 555-0199', line_type: 'landline', dnc: null, litigator: null, source: 'web', confidence: 0.4 }], phone_line_type: 'landline', phone_source: 'web', phone_confidence: 0.4, stage_changed_at: iso(now - 9 * day) },
+    { id: 3, name: 'Robert Lindqvist', city: 'Ormond Beach', address: '17 Tomoka Oaks Blvd, Ormond Beach, FL 32174', zip: '32174', industry: 'Homeowner', list: 'SumpPump', lists: ['SumpPump'], list_status: { SumpPump: 'Called - no answer' }, status: 'Called - no answer', phone: '(386) 555-0123',
+      phones: [{ number: '(386) 555-0123', line_type: 'landline', dnc: true, litigator: false, source: 'batchdata', confidence: 0.7 }], phone_dnc: true, phone_line_type: 'landline', phone_source: 'batchdata',
+      next_action: { type: 'call', due_at: todayAt(9, 0, -1), note: 'Second attempt' } },
+    { id: 4, name: 'Halifax Crawlspace Co', city: 'New Smyrna Beach', address: '', industry: 'Crawl space repair', list: 'SumpPump', lists: ['SumpPump', 'Maintenance'], list_status: { SumpPump: 'Callback', Maintenance: 'New' }, status: 'Callback', phone: '(386) 555-0110', email: 'office@halifaxcrawl.example',
+      phones: [{ number: '(386) 555-0110', line_type: 'voip', dnc: false, litigator: true, source: 'trestle', confidence: 0.6 }], phone_dnc: false, phone_line_type: 'voip',
+      maintenance_frequency: 'quarterly', maintenance_next_due: new Date().toISOString().slice(0, 10) },
+    { id: 5, name: 'Priya Natarajan', city: 'DeLand', address: '905 N Woodland Blvd, DeLand, FL 32720', zip: '32720', industry: 'Homeowner', list: 'YardDrainage', lists: ['YardDrainage'], list_status: { YardDrainage: 'Contract signed' }, status: 'Contract signed', phone: '(386) 555-0177', email: 'priya.n@example.org', notes: 'Lanai floods; channel drain + regrade.', amount: 5200, stage_changed_at: iso(now - 2 * day) },
+    { id: 6, name: 'Gerald Okafor', city: 'Port Orange', address: '33 Spruce Creek Rd, Port Orange, FL 32127', zip: '32127', industry: 'Homeowner', list: 'FrenchDrain', lists: ['FrenchDrain'], list_status: { FrenchDrain: 'New' }, status: 'New', phone: '', email: '' },
+    { id: 7, name: 'Dana Whitfield', city: 'South Daytona', address: '1810 Reed Canal Rd, South Daytona, FL 32119', zip: '32119', industry: 'Homeowner', list: 'FrenchDrain', lists: ['FrenchDrain'], list_status: { FrenchDrain: 'Interested' }, status: 'Interested', stage: 'assessment_booked', phone: '(386) 555-0163', amount: 9800,
+      phones: [{ number: '(386) 555-0163', line_type: 'mobile', dnc: false, litigator: false, source: 'batchdata', confidence: 0.8, name_match: 'match' }], phone_dnc: false, phone_line_type: 'mobile',
+      next_action: { type: 'visit', due_at: todayAt(16, 30), note: 'Site assessment, side yard' }, stage_changed_at: iso(now - 1 * day) },
+    { id: 8, name: 'Luis Ortega', city: 'DeLand', address: '44 W Minnesota Ave, DeLand, FL 32720', zip: '32720', industry: 'Homeowner', list: 'YardDrainage', lists: ['YardDrainage'], list_status: { YardDrainage: 'New' }, status: 'New', phone: '(386) 555-0188',
+      phones: [{ number: '(386) 555-0188', line_type: 'voip', dnc: null, litigator: null, source: 'search', confidence: 0.2 }, { number: '(386) 555-0191', line_type: 'mobile', dnc: null, litigator: false, source: 'trestle', confidence: 0.75, name_match: 'partial' }],
+      phone_line_type: 'voip', phone_source: 'search', phone_confidence: 0.2, suggested_phone: '(386) 555-0191' },
+  ];
+}
+
+const STATUS_STAGE = { new: 'new', 'called - no answer': 'contacted', callback: 'contacted', interested: 'contacted', quoted: 'estimate_sent', 'deposit collected': 'won', 'contract signed': 'won', 'not interested': 'lost', 'do not contact': 'lost', archived: 'nurture' };
+function stageOf(l) { return l.stage || STATUS_STAGE[String(l.status || 'new').toLowerCase()] || 'new'; }
+
+class FakeLeadsServer {
+  constructor(leads, { mode = 'server' } = {}) {
+    this.mode = mode;
+    this.calls = [];
+    this.clock = Date.now() - 60000;
+    this.rows = leads.map((l, i) => {
+      const r = JSON.parse(JSON.stringify(l));
+      r.uuid = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
+      r.stage = stageOf(r);
+      r.created_at = this.tick();
+      r.updated_at = this.tick();
+      if (r.next_action) r.next_action.task_id = `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
+      r.activity = [];
+      return r;
+    });
+    this.outcomes = [];
+  }
+  tick() { this.clock += 1000; return new Date(this.clock).toISOString(); }
+  find(ref) { return this.rows.find((r) => r.uuid === ref || String(r.id) === String(ref)); }
+  pub(r) { const { activity, ...rest } = r; return JSON.parse(JSON.stringify(rest)); }
+  addActivity(r, a) { const row = { id: 'a' + Math.random().toString(36).slice(2, 9), lead_id: r.uuid, at: a.at || new Date().toISOString(), actor: a.actor || 'smoke', type: a.type, direction: a.direction || null, outcome: a.outcome || null, body: a.body || '', meta: a.meta || {} }; r.activity.push(row); return row; }
+  /** Simulate an edit from another device: bump updated_at (and optionally change fields). */
+  touch(ref, fields = {}) { const r = this.find(ref); Object.assign(r, fields); r.updated_at = this.tick(); return r; }
+  handle(body) {
+    const a = body.action;
+    this.calls.push({ action: a, body });
+    const NEW = ['patch', 'get', 'delete', 'activity_add', 'activity_list', 'task_add', 'task_done', 'tasks_due', 'funnel'];
+    if (this.mode === 'local' && (NEW.includes(a) || (a === 'list' && (body.since || body.cursor || body.limit)))) {
+      return [501, { error: 'postgres_backend_required', detail: 'Set ACADEMY_DATA_BACKEND=postgres' }];
+    }
+    if (a === 'list') {
+      let rows = this.rows;
+      if (this.mode === 'local') return [200, { ok: true, leads: rows.filter((r) => !r.deleted_at).map((r) => { const p = this.pub(r); delete p.uuid; delete p.updated_at; return p; }) }];
+      if (body.since) rows = rows.filter((r) => r.updated_at > body.since);
+      else rows = rows.filter((r) => !r.deleted_at);
+      return [200, { ok: true, leads: rows.map((r) => this.pub(r)), count: rows.length, updated_at: this.clock, next_cursor: null, has_more: false }];
+    }
+    if (a === 'push' || a === 'bulk_upsert') return [200, { ok: true, count: this.rows.length, added: 0, merged: (body.leads || []).length, updated: 0 }];
+    if (a === 'prune_placeholders') return [200, { ok: true, removed: 0, remaining: this.rows.length }];
+    if (a === 'patch') {
+      const r = this.find(body.lead_id);
+      if (!r) return [404, { error: 'not_found' }];
+      if (body.updated_at && body.updated_at !== r.updated_at) return [409, { error: 'conflict', detail: 'stale', lead: this.pub(r) }];
+      const p = body.patch || {};
+      if (p.phone_dnc === false && r.phone_dnc === true && !body.confirm_dnc_clear) return [400, { error: 'dnc_clear_requires_confirmation' }];
+      const from = r.stage;
+      for (const [k, v] of Object.entries(p)) {
+        if (['id', 'uuid', 'created_at', 'updated_at', 'deleted_at'].includes(k)) continue;
+        if (v === null || v === '') delete r[k]; else r[k] = v;
+      }
+      if (p.next_action) r.next_action = { ...p.next_action, task_id: 't' + Math.random().toString(36).slice(2, 9) };
+      if ('stage' in p && p.stage !== from) this.addActivity(r, { type: 'stage_change', body: `Stage: ${from} -> ${p.stage}`, meta: { from, to: p.stage, via: 'patch' } });
+      r.updated_at = this.tick();
+      return [200, { ok: true, lead: this.pub(r) }];
+    }
+    if (a === 'get') { const r = this.find(body.lead_id); return r ? [200, { ok: true, lead: this.pub(r), activity: r.activity.slice().reverse(), tasks: [] }] : [404, { error: 'not_found' }]; }
+    if (a === 'delete') { const r = this.find(body.lead_id); if (!r) return [404, { error: 'not_found' }]; r.deleted_at = new Date().toISOString(); r.updated_at = this.tick(); return [200, { ok: true, id: r.uuid, deleted_at: r.deleted_at, updated_at: r.updated_at }]; }
+    if (a === 'activity_add') { const r = this.find(body.lead_id); if (!r) return [404, { error: 'not_found' }]; return [200, { ok: true, activity: this.addActivity(r, body) }]; }
+    if (a === 'activity_list') { const r = this.find(body.lead_id); if (!r) return [404, { error: 'not_found' }]; return [200, { ok: true, activity: r.activity.slice().reverse(), count: r.activity.length }]; }
+    if (a === 'tasks_due') {
+      const end = new Date(); end.setHours(23, 59, 59, 999);
+      const tasks = this.rows.filter((r) => !r.deleted_at && r.next_action && new Date(r.next_action.due_at) <= end).map((r) => ({
+        id: r.next_action.task_id, lead_id: r.uuid, type: r.next_action.type, due_at: r.next_action.due_at, note: r.next_action.note || '', is_next_action: true,
+        bucket: new Date(r.next_action.due_at) < new Date() ? 'overdue' : 'today', lead_name: r.name, lead_phone: r.phone, lead_stage: r.stage, lead_phone_dnc: r.phone_dnc === true,
+      }));
+      return [200, { ok: true, tasks, counts: { overdue: tasks.filter((t) => t.bucket === 'overdue').length, today: tasks.filter((t) => t.bucket === 'today').length, total: tasks.length }, as_of: new Date().toISOString() }];
+    }
+    if (a === 'task_done') {
+      const r = this.rows.find((x) => x.next_action && x.next_action.task_id === body.task_id);
+      if (!r) return [404, { error: 'not_found' }];
+      const task = { id: body.task_id, done_at: new Date().toISOString() };
+      delete r.next_action; r.updated_at = this.tick();
+      this.addActivity(r, { type: 'system', body: 'Task done' });
+      return [200, { ok: true, task, lead: this.pub(r) }];
+    }
+    if (a === 'funnel') {
+      const live = this.rows.filter((r) => !r.deleted_at);
+      const STAGES = ['new', 'contacted', 'assessment_booked', 'estimate_sent', 'won', 'lost', 'nurture'];
+      const funnel = Object.fromEntries(STAGES.map((s) => [s, live.filter((r) => r.stage === s).length]));
+      return [200, { ok: true, funnel, stages: STAGES.map((s) => ({ stage: s, leads: funnel[s], amount: 0 })), total: live.length }];
+    }
+    return [400, { error: 'unknown_action' }];
+  }
+}
+
+
+const Q=new URLSearchParams(location.search);
+const leads=f1Leads().concat(window.__extraLeads||[]);
+const srv=window.__srv=new FakeLeadsServer(leads,{mode:'server'});
+for(const k of Object.keys(localStorage)) if(/^floguard/.test(k)&&!Q.has('keep')) localStorage.removeItem(k);
+localStorage.setItem('floguard_desk_auth_v1',JSON.stringify({token:'demo',user:USER}));
+if(!Q.has('keep')) localStorage.setItem('floguard_leads_v1',JSON.stringify(leads));
+if(Q.get('theme')) localStorage.setItem('floguard_theme',Q.get('theme'));
+const real=window.fetch.bind(window);
+window.fetch=function(u,o){
+ const url=new URL(typeof u==='string'?u:u.url,location.href);
+ if(!/\/api\//.test(url.pathname)) return real(u,o);
+ let b={}; try{ b=JSON.parse((o&&o.body)||'{}'); }catch(e){}
+ const fn=url.pathname.split('/').pop();
+ let r=[200,{ok:true}];
+ if(fn==='academy-auth') r=[200,{ok:true,user:USER}];
+ else if(fn==='academy-leads') r=/^(estimate_|job_|invoice_|jobs_)/.test(b.action||'')?[200,{ok:true,estimates:[],files:[],jobs:[],invoices:[]}]:srv.handle(b);
+ else if(fn==='academy-drafts') r=[200,{ok:true,drafts:[]}];
+ else if(fn==='fsi-parcels') r=[200,{ok:true,source:'fixtures',count:0,parcels:[],cells:[],events:[],rows:[],features:[]}];
+ else if(fn==='academy-chat') r=[200,{ok:true,choices:[{message:{role:'assistant',content:'Demo answer.'}}]}];
+ return Promise.resolve(new Response(JSON.stringify(r[1]),{status:r[0],headers:{'Content-Type':'application/json'}}));
+};
+window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Error('demo: network off'); });
+})();
+</script>
+<script src="js/00-theme.js?v=55fb673d7a"></script>
+<link rel="stylesheet" href="css/tokens.css?v=3df9c790a9">
+<link rel="stylesheet" href="css/app.css?v=0f9c966bb6">
+<link rel="stylesheet" href="css/leads-next.css?v=e8f118a86f">
+<link rel="stylesheet" href="css/map-next.css?v=7b090498c5">
+<link rel="stylesheet" href="css/estimates.css?v=e5959930ec">
+<link rel="stylesheet" href="css/estimate-files.css?v=dc1d94bf03">
+<!-- MapLibre (vendor/maplibre-gl.js + .css) is loaded by js/16-fsi-map.js on first map open. -->
+<meta name="fg-maplibre" content="45a9b07a91">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<!-- Icons: Lucide (https://lucide.dev) v1.76.0, ISC License, Copyright (c) Lucide Icons and Contributors. Inline sprite; use <svg class="ic"><use href="#i-NAME"/></svg>. -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></symbol>
+<symbol id="i-messages-square" viewBox="0 0 24 24"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></symbol>
+<symbol id="i-clipboard-check" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+<symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+<symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+<symbol id="i-log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></symbol>
+<symbol id="i-panel-left-close" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></symbol>
+<symbol id="i-panel-left-open" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-layers-2" viewBox="0 0 24 24"><path d="M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74z"/><path d="m20 14.285 1.5.845a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74l1.5-.845"/></symbol>
+<symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></symbol>
+<symbol id="i-circle-gauge" viewBox="0 0 24 24"><path d="M15.6 2.7a10 10 0 1 0 5.7 5.7"/><circle cx="12" cy="12" r="2"/><path d="M13.4 10.6 19 5"/></symbol>
+</svg>
+
+<!-- ============ LOGIN GATE ============ -->
+<div id="loginGate">
+ <div class="login-shell">
+ <div class="login-brand">
+  <img src="logo.png" alt="" width="44" height="44">
+  <div><b>FloGuard</b><span>Sales Rev</span></div>
+ </div>
+ <div class="login-card">
+ <h1>Sign in to FloGuard Sales Rev</h1>
+ <p class="sub">Use your username and PIN to open the lead desk and training tools.</p>
+ <div class="login-tabs seg" id="authTabs" role="group" aria-label="Sign in or create an account">
+ <button type="button" data-mode="login" class="on">Sign in</button>
+ <button type="button" data-mode="register">Create account</button>
+ </div>
+ <div class="field"><label for="authUser">Username</label><input type="text" id="authUser" autocomplete="username" placeholder="e.g. sean" maxlength="32"></div>
+ <div class="field">
+ <label for="authPin">PIN</label>
+ <input type="password" id="authPin" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" placeholder="4+ digits" maxlength="12">
+ <div class="pin-hint">Numbers only, at least 4 digits. Stored hashed in the FloGuard Sales Rev database.</div>
+ </div>
+ <div class="login-msg" id="authMsg" role="alert"></div>
+ <button class="btn p btn--block btn--lg" id="authSubmit">Sign in</button>
+ </div>
+ </div>
+</div>
+
+<div id="appRoot" class="hidden app">
+
+<!-- ============ SIDEBAR ============ -->
+<aside class="sidebar" id="sidebar" aria-label="Primary">
+ <div class="sb-brand">
+  <img src="logo.png" alt="FloGuard logo" width="32" height="32">
+  <div class="sb-name"><b>FloGuard</b><span>Sales Rev</span></div>
+  <button type="button" class="sb-close btn btn--icon btn--ghost" id="sbClose" aria-label="Close menu"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+ </div>
+ <nav class="nav" id="nav" role="navigation" aria-label="Main">
+  <div class="nav-group" role="group" aria-labelledby="ng-work">
+   <div class="nav-label" id="ng-work">Work</div>
+   <button type="button" data-p="leads" class="on" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Leads</span></button>
+  </div>
+  <div class="nav-group" role="group" aria-labelledby="ng-map">
+   <div class="nav-label" id="ng-map">Map</div>
+   <button type="button" data-p="fsi"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg><span>Flood map</span></button>
+  </div>
+  <div class="nav-group" role="group" aria-labelledby="ng-out">
+   <div class="nav-label" id="ng-out">Outreach</div>
+   <button type="button" data-p="drafts"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg><span>Outbound</span></button>
+   <button type="button" data-p="docs"><svg class="ic" aria-hidden="true"><use href="#i-folder-open"/></svg><span>Documents</span></button>
+  </div>
+  <div class="nav-group" role="group" aria-labelledby="ng-train">
+   <div class="nav-label" id="ng-train">Train</div>
+   <button type="button" data-p="coach"><svg class="ic" aria-hidden="true"><use href="#i-headphones"/></svg><span>AI coach</span></button>
+   <button type="button" data-p="roleplay"><svg class="ic" aria-hidden="true"><use href="#i-messages-square"/></svg><span>Roleplay gym</span></button>
+   <button type="button" data-p="review"><svg class="ic" aria-hidden="true"><use href="#i-clipboard-check"/></svg><span>Pitch review</span></button>
+   <button type="button" data-p="playbook"><svg class="ic" aria-hidden="true"><use href="#i-book-open"/></svg><span>Playbook</span></button>
+  </div>
+  <div class="nav-group" role="group" aria-labelledby="ng-admin">
+   <div class="nav-label" id="ng-admin">Admin</div>
+   <button type="button" data-p="settings"><svg class="ic" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg><span>Settings</span></button>
+   <button type="button" data-p="admin" id="navAdmin" class="hidden" style="display:none;"><svg class="ic" aria-hidden="true"><use href="#i-shield-check"/></svg><span>Admin</span></button>
+  </div>
+ </nav>
+ <div class="sb-foot">
+  <button type="button" class="sb-collapse" id="sbCollapse" aria-label="Collapse sidebar" aria-pressed="false" title="Collapse sidebar"><svg class="ic" aria-hidden="true"><use href="#i-panel-left-close"/></svg><span>Collapse</span></button>
+ </div>
+</aside>
+<div class="scrim" id="navScrim" aria-hidden="true"></div>
+
+<div class="main-col">
+<!-- ============ TOP BAR ============ -->
+<header class="topbar band" role="banner">
+ <button type="button" class="nav-toggle btn btn--icon btn--ghost" id="navToggle" aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+ <div class="tb-title"><span class="tb-section" id="tbSection">Work</span><span class="tb-sep" aria-hidden="true">/</span><b id="tbTitle">Leads</b></div>
+ <div class="band-meta">
+  <div class="tokenpill" id="tokenPill" title="OpenAI token usage">Tokens: —</div>
+  <div class="tokenpill" id="syncPill" title="Shared leads sync status" role="status">Sync: —</div>
+  <div class="userpill"><span>Signed in as </span><b id="userName">—</b></div>
+  <button type="button" class="btn btn--icon btn--ghost" id="themeToggle" aria-label="Switch to dark theme" title="Switch theme"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></button>
+  <button class="btn btn--ghost btn--sm" id="logoutBtn" title="Log out"><svg class="ic" aria-hidden="true"><use href="#i-log-out"/></svg><span class="lbl">Log out</span></button>
+ </div>
+</header>
+
+<main class="wrap" id="main" tabindex="-1">
+
+<!-- ============ LEADS ============ -->
+<section class="panel on" id="p-leads" aria-labelledby="h-leads">
+<!-- Leads workspace icons (F1): Lucide, ISC License. -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></symbol>
+<symbol id="i-phone-off" viewBox="0 0 24 24"><path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272"/><path d="M22 2 2 22"/><path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473"/></symbol>
+<symbol id="i-message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></symbol>
+<symbol id="i-kanban" viewBox="0 0 24 24"><path d="M5 3v14"/><path d="M12 3v8"/><path d="M19 3v18"/></symbol>
+<symbol id="i-table-2" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
+<symbol id="i-calendar-clock" viewBox="0 0 24 24"><path d="M16 14v2.2l1.6 1"/><path d="M16 2v3"/><path d="M21 7.338V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h2.338"/><path d="M3 9h5.859"/><path d="M8 2v3"/><circle cx="16" cy="16" r="6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-alarm-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M6.38 18.7 4 21"/><path d="M17.64 18.67 20 21"/></symbol>
+<symbol id="i-cloud-rain" viewBox="0 0 24 24"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/></symbol>
+<symbol id="i-grip-vertical" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+<symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+<symbol id="i-list-filter" viewBox="0 0 24 24"><path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/></symbol>
+<symbol id="i-arrow-up-down" viewBox="0 0 24 24"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></symbol>
+<symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+<symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-list-todo" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><rect x="3" y="4" width="6" height="6" rx="1"/></symbol>
+<symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+</svg>
+ <div class="storm-banner" id="stormBanner" role="region" aria-label="Storm dial list" hidden></div>
+ <header class="page-head">
+  <div class="page-title">
+   <h1 id="h-leads">Leads</h1>
+   <p class="sub">Leads appear here once they have a phone number, email or contact history. Find other properties on the Flood map.</p>
+  </div>
+  <div class="page-actions">
+   <button type="button" class="btn btn--icon btn--ghost" id="kbdHelp" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg class="ic" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+   <button type="button" class="btn" id="enrichBtn" title="Find phone/email for leads missing contacts (owner + site address). Free search + optional BatchData skip-trace."><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg>Enrich contacts</button>
+   <button type="button" class="btn p" id="addBtn"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add lead</button>
+   <details class="menu" id="leadsMore">
+    <summary class="btn btn--icon" aria-label="More lead actions" title="More actions"><svg class="ic" aria-hidden="true"><use href="#i-ellipsis"/></svg></summary>
+    <div class="menu-pop" role="menu" aria-label="More lead actions">
+     <button type="button" class="menu-item" role="menuitem" id="csvBtn"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Export CSV</button>
+     <button type="button" class="menu-item" role="menuitem" id="jsonBtn"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Export JSON</button>
+     <button type="button" class="menu-item" role="menuitem" id="jsonImportBtn"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg>Import JSON…</button>
+     <button type="button" class="menu-item" role="menuitem" id="printBtn"><svg class="ic" aria-hidden="true"><use href="#i-printer"/></svg>Print list</button>
+     <div class="menu-sep" role="separator"></div>
+     <button type="button" class="menu-item danger" role="menuitem" id="resetBtn"><svg class="ic" aria-hidden="true"><use href="#i-rotate-ccw"/></svg>Reset local leads…</button>
+    </div>
+   </details>
+   <input type="file" id="jsonFile" accept=".json,application/json" hidden>
+  </div>
+ </header>
+
+ <div class="funnel-strip" id="funnelStrip" role="region" aria-label="Pipeline summary"></div>
+ <section class="today-strip" id="todayStrip" aria-labelledby="todayTitle"><div class="td-head"><h2 id="todayTitle">Today</h2></div></section>
+
+ <div class="toolbar">
+  <div class="tabs seg" id="tabs" role="group" aria-label="Cause view">
+   <button data-list="FrenchDrain">French drains</button>
+   <button data-list="SumpPump">Sump pumps</button>
+   <button data-list="YardDrainage">Yard drainage</button>
+   <button data-list="Maintenance">Maintenance</button>
+   <button data-list="PropertyMgmt">Property mgmt</button>
+   <button data-list="All" class="on">All</button>
+  </div>
+  <div class="toolbar-row">
+   <label class="search-field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Search leads</span><input type="search" id="search" placeholder="Search name, phone, email, notes…"></label>
+   <label class="select-field"><span class="sr-only">Industry</span><select id="industry" title="Filters list silently — industry is edited on the prospect card"><option value="">All industries</option></select></label>
+   <label class="select-field"><span class="sr-only">City or area</span><select id="cityFilter" title="Filters list silently — city is edited on the prospect card"><option value="">All cities</option></select></label>
+   <label class="due-filter" id="dueThisMonthFilter" title="Show Maintenance leads whose next service falls in the current month">
+    <input type="checkbox" id="dueThisMonth"> Due this month
+   </label>
+  </div>
+  <div class="filter-chips" id="filterChips" role="group" aria-label="Quick filters (saved on this device)">
+   <span class="fc-label"><svg class="ic" aria-hidden="true"><use href="#i-list-filter"/></svg>Filters</span>
+   <button type="button" class="fchip" data-chip="has_phone" aria-pressed="false">Has phone <span class="fc-n num"></span></button>
+   <button type="button" class="fchip" data-chip="no_phone" aria-pressed="false">No phone <span class="fc-n num"></span></button>
+   <button type="button" class="fchip" data-chip="dnc" aria-pressed="false">DNC <span class="fc-n num"></span></button>
+   <button type="button" class="fchip" data-chip="due_today" aria-pressed="false">Due today <span class="fc-n num"></span></button>
+   <label class="fchip fc-stage"><span class="sr-only">Pipeline stage</span><select id="chipStage" aria-label="Filter by pipeline stage"></select></label>
+   <button type="button" class="fchip fc-clear" id="chipClear" hidden>Clear filters</button>
+   <label class="select-field fc-sort"><span class="sr-only">Sort</span><select id="sortSelect" aria-label="Sort leads"><option value="">Date added (newest first)</option><option value="name:1">Name A–Z</option><option value="score:1">Score high–low</option><option value="phone:1">Dialable first</option><option value="stage:1">Stage</option><option value="next:1">Next action due</option></select></label>
+  </div>
+ </div>
+ <div class="status-line" id="enrichStatus" role="status" aria-live="polite"></div>
+
+
+ <div class="table-head">
+  <div class="stats" id="stats"></div>
+  <div class="seg view-toggle" id="viewToggle" role="group" aria-label="Leads view">
+   <button type="button" data-view="table" class="on" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-table-2"/></svg>Table</button>
+   <button type="button" data-view="board" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-kanban"/></svg>Board</button>
+  </div>
+ </div>
+ <div class="bulk-bar" id="bulkBar" role="region" aria-label="Bulk actions" hidden>
+  <b id="bulkCount" class="num">0 selected</b>
+  <label class="select-field"><span class="sr-only">Move selected to stage</span><select id="bulkStage"></select></label>
+  <span class="bulk-owner"><label class="sr-only" for="bulkOwner">Owner (rep)</label><input id="bulkOwner" type="text" placeholder="Owner (rep)" list="bulkOwnerList"><button type="button" class="btn btn--sm" id="bulkOwnerApply">Set owner</button></span>
+  <button type="button" class="btn btn--sm" id="bulkEnrich"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg>Enrich</button>
+  <button type="button" class="btn btn--sm" id="bulkExport"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Export CSV</button>
+  <span class="spacer"></span>
+  <button type="button" class="btn btn--sm ghost" id="bulkClear">Clear selection</button>
+ </div>
+ <div class="tablewrap leads-table">
+ <table>
+ <colgroup><col class="c-sel"><col class="c-name"><col class="c-causes"><col class="c-phone"><col class="c-email"><col class="c-score"><col class="c-status"><col class="c-acts"></colgroup>
+ <thead><tr>
+ <th scope="col" class="th-sel"><input type="checkbox" id="selAll" aria-label="Select all shown leads"></th>
+ <th scope="col" aria-sort="none"><button type="button" class="th-sort" data-sort="name">Owner / business<svg class="ic" aria-hidden="true"><use href="#i-arrow-up-down"/></svg></button></th>
+ <th scope="col">Causes</th>
+ <th scope="col" aria-sort="none"><button type="button" class="th-sort" data-sort="phone" title="Dialable and scrubbed first">Phone<svg class="ic" aria-hidden="true"><use href="#i-arrow-up-down"/></svg></button></th>
+ <th scope="col">Email</th>
+ <th scope="col" aria-sort="none"><button type="button" class="th-sort" data-sort="score">Score<svg class="ic" aria-hidden="true"><use href="#i-arrow-up-down"/></svg></button></th>
+ <th scope="col" aria-sort="none"><button type="button" class="th-sort" data-sort="stage" title="Sort by pipeline stage">Status · stage<svg class="ic" aria-hidden="true"><use href="#i-arrow-up-down"/></svg></button></th>
+ <th scope="col"><span class="sr-only">Actions</span></th>
+ </tr></thead>
+ <tbody id="tbody"><tr class="loading-row"><td colspan="8"><span class="skel"></span><span class="skel short"></span><span class="sr-only">Loading leads…</span></td></tr></tbody>
+ </table>
+ </div>
+ <div class="board" id="leadsBoard" role="region" aria-label="Pipeline board. Drag a card, or use its stage menu, to move it." hidden></div>
+ <details class="maps disclosure maps--after">
+ <summary><svg class="ic chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>Capture a business from Google Maps</summary>
+ <div class="body">
+ <div>
+ <h3>Search Google Maps</h3>
+ <ol><li>Pick a category and city, then <b>Open Maps search</b>.</li>
+ <li>Click a business. <b>No website</b> (or Facebook only) = hot website lead.</li>
+ <li>Copy its name / phone / website (or the whole info panel).</li></ol>
+ <div class="row2">
+ <div class="field"><label for="mCat">Category or keyword</label><input type="text" id="mCat" placeholder="e.g. handyman"></div>
+ <div class="field"><label for="mCity">City</label><select id="mCity"></select></div>
+ <button class="btn p" id="mGo">Open Maps search</button>
+ </div>
+ <div class="hint">Quick service-business searches:</div>
+ <div class="chips" id="quickChips"></div>
+ </div>
+ <div>
+ <h3>Paste and add the lead</h3>
+ <ol><li>Paste the copied business text (name, address, phone, website — any order).</li>
+ <li>Pick list &amp; industry, then <b>Parse &amp; add</b>.</li></ol>
+ <textarea id="pasteBox" aria-label="Pasted business text" placeholder="Jane Smith&#10;123 Palm Ave, Port Orange, FL&#10;(386) 555-0199&#10;Backyard floods every storm"></textarea>
+ <div class="row2 mt-2">
+ <div class="field"><label for="pList">Add to list</label><select id="pList"><option>FrenchDrain</option><option>SumpPump</option><option>YardDrainage</option><option>Maintenance</option><option>PropertyMgmt</option></select></div>
+ <div class="field"><label for="pIndustry">Industry</label><input type="text" id="pIndustry" placeholder="e.g. Home Services"></div>
+ <button class="btn p" id="parseBtn">Parse &amp; add</button>
+ </div>
+ <div class="hint" id="parseMsg" role="status"></div>
+ </div>
+ </div>
+ </details>
+</section>
+
+<!-- ============ COACH ============ -->
+<section class="panel" id="p-coach" aria-labelledby="h-coach">
+ <header class="page-head"><div class="page-title">
+ <h1 id="h-coach">AI coach</h1>
+ <p class="sub">Trained on FloGuard Sales Docs for <b>French drains</b> (engineered systems), <b>sump pumps</b> (crawlspace + battery backup), <b>yard drainage</b> (lanai, patio &amp; grading), <b>maintenance</b> (storm-readiness plans) and <b>property management</b> (B2B portfolio programs). Ask anything, drill objections, or game-plan a lead. Prices come only from the playbook.</p>
+ </div></header>
+ <div class="chatgrid">
+ <div class="side">
+ <div class="card kv">
+ <div class="field"><label for="modelSel-coach">Model</label><select id="modelSel-coach" class="modelSel"></select></div>
+ <div class="hint" id="modelHint-coach"></div>
+ <div class="hint" id="coachKnowledgeHint">Loading Sales Docs knowledge…</div>
+ </div>
+ <div class="card">
+ <h2>Quick drills</h2>
+ <div class="drill-list">
+ <button class="qp" data-q="CATEGORY: FrenchDrain. Give me the first-call 8-second opener referencing the last storm in the prospect's neighborhood, a permission question, two discovery questions, and the free-assessment close.">FD: first-call opener</button>
+ <button class="qp" data-q="CATEGORY: FrenchDrain. Teach the Drainage Need Score talk track for a homeowner scoring DNS 78/B (urgent) — standing water three days, moisture at the slab. Opener, three risk lines, and the assessment close. What should I NOT say?">FD: DNS 78 urgent pitch</button>
+ <button class="qp" data-q="CATEGORY: SumpPump. Pitch battery backup to a Daytona homeowner whose crawlspace smells musty and who lost power in the last storm. Opener, two discovery questions, honest scope (no storm-surge promises), close on the assessment.">Sump: battery backup close</button>
+ <button class="qp" data-q="CATEGORY: Maintenance. Sell a pre-season service visit to someone who inherited a sump pump with the house and has never tested it. Friendly, no scare tactics, close a specific date.">Mnt: pre-season visit</button>
+ <button class="qp" data-q="CATEGORY: PropertyMgmt. How do I open with a property manager running 40 rental doors with constant wet-season tenant complaints? 60-second pitch, three discovery questions, and the pilot-property close.">PM: pilot property close</button>
+ <button class="qp" data-q="Quiz me on the FloGuard playbook: the four service lines, the $4,500-$12,000 system band and why we never quote firm by phone, what regrading can and can't fix, and the assessment-first close. One question at a time — grade my answers against Sales Docs.">Quiz: FloGuard playbook</button>
+ <button class="qp" data-q="Drill me on price objections for drainage systems. Throw the toughest 'that's way too much money' lines at me one at a time and grade my responses on the ROI reframe — foundation repair, mold, re-sodding, resale.">Drill: price objections</button>
+ <button class="qp" data-q="Write me a tight voicemail and follow-up text for a homeowner lead who didn't answer — reference the recent storms, the free assessment, and 24-hour response. No fake urgency.">Voicemail + text</button>
+ </div>
+ </div>
+ <button class="btn btn--ghost" id="clear-coach"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear conversation</button>
+ </div>
+ <div class="chatbox">
+ <div class="msgs" id="msgs-coach" role="log" aria-live="polite" aria-label="Coach conversation"></div>
+ <div class="composer">
+ <textarea id="in-coach" aria-label="Message to coach" placeholder="Ask your coach anything… (Enter to send, Shift+Enter for newline)"></textarea>
+ <button class="btn p" id="send-coach"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Send</button>
+ </div>
+ </div>
+ </div>
+</section>
+
+<!-- ============ ROLEPLAY ============ -->
+<section class="panel" id="p-roleplay" aria-labelledby="h-roleplay">
+ <header class="page-head"><div class="page-title">
+ <h1 id="h-roleplay">Roleplay gym</h1>
+ <p class="sub">The AI plays a realistic prospect and stays in character while you cold-call them. When you're done, choose <b>End &amp; get graded</b> for a scored breakdown of what worked and what to fix.</p>
+ </div></header>
+ <div class="chatgrid">
+ <div class="side">
+ <div class="card kv">
+ <div class="field"><label for="modelSel-roleplay">Model</label><select id="modelSel-roleplay" class="modelSel"></select></div>
+ <div class="field"><label for="scenarioSel">Scenario</label><select id="scenarioSel"></select></div>
+ <div class="field"><label for="difficulty">Difficulty</label>
+ <select id="difficulty"><option>Beginner</option><option selected>Intermediate</option><option>Advanced — brutal</option></select></div>
+ <button class="btn p" id="startRp">Start roleplay</button>
+ <button class="btn o" id="gradeRp">End &amp; get graded</button>
+ </div>
+ <div class="card"><h2>Scenario</h2><div class="persona" id="personaDesc">Pick a scenario and press Start. The prospect will "answer the phone" — your job is to open, hold attention, handle pushback, and close a concrete next step.</div></div>
+ <button class="btn btn--ghost" id="clear-roleplay"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear session</button>
+ </div>
+ <div class="chatbox">
+ <div class="msgs" id="msgs-roleplay" role="log" aria-live="polite" aria-label="Roleplay conversation"></div>
+ <div class="composer">
+ <textarea id="in-roleplay" aria-label="What you say to the prospect" placeholder="You're on the call — speak to the prospect…"></textarea>
+ <button class="btn p" id="send-roleplay"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Send</button>
+ </div>
+ </div>
+ </div>
+</section>
+
+<!-- ============ REVIEW ============ -->
+<section class="panel" id="p-review" aria-labelledby="h-review">
+ <header class="page-head"><div class="page-title">
+ <h1 id="h-review">Pitch review</h1>
+ <p class="sub">Paste any pitch — cold-call script, voicemail, email, door approach — and get a 0–100 score with coaching: what landed, what to fix, and which techniques you used.</p>
+ </div></header>
+ <div class="chatgrid">
+ <div class="side">
+ <div class="card kv">
+ <div class="field"><label for="modelSel-review">Model</label><select id="modelSel-review" class="modelSel"></select></div>
+ <div class="field"><label for="pitchType">Pitch type</label>
+ <select id="pitchType"><option>Cold call opener</option><option>Full call script</option><option>Voicemail</option><option>Follow-up email/text</option><option>Door approach</option><option>Property manager pitch</option><option>Elevator pitch</option></select></div>
+ </div>
+ <div class="card"><h2>Last score</h2><div><span class="score" id="lastScore">—</span><span class="hint"> /100</span></div></div>
+ <button class="btn btn--ghost" id="clear-review"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg>Clear</button>
+ </div>
+ <div class="stack">
+ <div class="card">
+ <textarea id="pitchBox" class="tall" aria-label="Your pitch" placeholder="Paste your pitch here…"></textarea>
+ <div class="btn-row mt-2">
+ <button class="btn p" id="reviewBtn">Review my pitch</button>
+ </div>
+ </div>
+ <div class="chatbox chatbox--short"><div class="msgs" id="msgs-review" role="log" aria-live="polite" aria-label="Pitch review results"></div></div>
+ </div>
+ </div>
+</section>
+
+<!-- ============ PLAYBOOK ============ -->
+<section class="panel" id="p-playbook" aria-labelledby="h-playbook">
+ <header class="page-head"><div class="page-title">
+ <h1 id="h-playbook">The condensed playbook</h1>
+ <p class="sub">The consultative cold-selling system your AI coach teaches, drills and grades against — adapted for FloGuard drainage systems across Central Florida.</p>
+ </div></header>
+ <div class="card pb">
+ <h3><span class="tag">1</span>The ROI Reframe</h3>
+ <p>Never defend the price — reframe the expense as protection. A drainage system isn't a cost; it's what stands between Florida's water table and the biggest asset they own. Anchor to what water is already costing them: foundation repair runs $10,000+, mold remediation, re-sodding the yard every spring, a failed inspection when they sell. "Every storm that water sits against your slab, the repair bill grows. What did the last one cost you?"</p>
+ <h3><span class="tag">2</span>Psychological Triggers</h3>
+ <p>Sell the feeling, then the engineering: fear of foundation and mold damage quietly compounding under the house, pride in a dry usable yard and lanai, protection of their largest investment, and relief from storm anxiety every time rain hits the forecast. For property managers: fewer tenant complaints and a portfolio that passes inspections.</p>
+ <h3><span class="tag">3</span>The Assumptive Close</h3>
+ <p>Talk as if the assessment is happening: "When we walk your property Thursday…" not "If you're interested…". Close on a concrete step, never on "thinking about it": for homeowners that step is a booked free assessment slot — day and time; for property managers it's a pilot walk-through of their worst property.</p>
+ <h3><span class="tag">4</span>Urgency That's Real</h3>
+ <p>Use true, local urgency — the May–October wet season, a named storm in the forecast, install lead times before peak season, and damage that compounds with every storm. Never invent fake deadlines; borrowed urgency reads as pressure, real urgency reads as help.</p>
+ <h3><span class="tag">5</span>Social Proof</h3>
+ <p>Name real neighborhood wins as they accumulate: "We just put a system in two streets over in Port Orange — that yard drained in hours after the last storm." Neighborhood proof beats national stats every time.</p>
+ <h3><span class="tag">6</span>Objection Handling</h3>
+ <p>"Just regrade it" → regrading moves the puddle; it can't lower a 2–6 ft water table. "Insurance covers it" → homeowners policies exclude gradual seepage; flood insurance pays after the disaster, it doesn't prevent it. Price → the assessment is free, most quotes land mid-band, and what does doing nothing cost per storm? "My landscaper can do it" → filter fabric, slope math, pump sizing, code-compliant discharge, warranty — and who answers at 2am? "After hurricane season" → protect the house before the water shows up, not after.</p>
+ <h3><span class="tag">7</span>The Cold-Call Skeleton</h3>
+ <p>Eight-second pattern-interrupt opener referencing their neighborhood or the last storm. Permission question ("mind if I take 30 seconds?"). Two or three discovery questions — where does water sit, how long does it stand, what has it touched. One-sentence tailored pitch. Close on a concrete free assessment slot before you hang up.</p>
+ <h3><span class="tag">8</span>What You're Selling</h3>
+ <p>Exterior French Drains: fabric-lined gravel trench + 4" perforated pipe, complete French drain + sump systems typically $4,500–$12,000 — quoted only after the free on-site assessment, never firm by phone. Interior Drains + Sump Pumps: sealed basin, float switch, check valve, battery backup for hurricane season. Yard Drainage &amp; Grading: catch basins, channel drains, swales, downspout tie-ins — the lower-ticket entry offer. Pump Maintenance &amp; Monitoring: seasonal storm-readiness plans, including systems FloGuard didn't install. Deposit, financing, and commission terms: [CONFIRM WITH OWNER] before quoting.</p>
+ <h3><span class="tag">9</span>Property Mgmt leads</h3>
+ <p>PropertyMgmt is the B2B lane: property managers, HOAs, and landlords with portfolios of rentals. The pitch is fewer tenant complaints, one vendor, scheduled seasonal service, and clean invoicing. The close is always a free pilot assessment of their worst property plus a written scope they can hand the owner. Expect an approval chain and sell to it — never around it.</p>
+ </div>
+</section>
+
+<!-- ============ ADMIN ============ -->
+<section class="panel" id="p-admin" aria-labelledby="h-admin">
+ <header class="page-head">
+  <div class="page-title">
+   <h1 id="h-admin">Users &amp; analytics</h1>
+   <p class="sub">Platform-wide usage, locks, lead activity and AI activity by rep. Approving more tokens requires your admin PIN.</p>
+  </div>
+  <div class="page-actions">
+   <span class="hint" id="adminMsg" role="status"></span>
+   <button class="btn" id="adminRefresh"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Refresh</button>
+  </div>
+ </header>
+ <div class="admin-grid" id="adminSummary">
+ <div class="admin-card"><div class="n" id="admUsers">—</div><div class="l">Users</div></div>
+ <div class="admin-card"><div class="n" id="admTokens">—</div><div class="l">Tokens used</div></div>
+ <div class="admin-card"><div class="n" id="admLocked">—</div><div class="l">Locked</div></div>
+ <div class="admin-card"><div class="n" id="admCalls">—</div><div class="l">AI calls (24h)</div></div>
+ </div>
+ <div class="tablewrap">
+ <table>
+ <thead><tr>
+ <th>User</th><th>Role</th><th>Tokens</th><th class="w-120">Usage</th><th>Locked</th><th>Leads</th><th>Last seen</th><th><span class="sr-only">Actions</span></th>
+ </tr></thead>
+ <tbody id="adminTbody"></tbody>
+ </table>
+ </div>
+
+ <h2 class="section-title">Revenue &amp; close rate</h2>
+ <div class="kpi-grid" id="adminKpis">
+ <div class="kpi-card"><div class="n" id="kpiRevenue">$0</div><div class="l">Closed revenue</div></div>
+ <div class="kpi-card"><div class="n" id="kpiClosePct">-</div><div class="l">Close rate (won/(won+lost))</div></div>
+ <div class="kpi-card"><div class="n" id="kpiPipeline">$0</div><div class="l">Pipeline (Quoted+Interested)</div></div>
+ <div class="kpi-card"><div class="n" id="kpiTouched">0</div><div class="l">Leads touched (not New)</div></div>
+ </div>
+ <div class="tablewrap mb-4">
+ <table>
+ <thead><tr><th>Rep</th><th>Closed $</th><th>Won</th><th>Lost</th><th>Close %</th><th>Pipeline $</th></tr></thead>
+ <tbody id="adminRevTbody"></tbody>
+ </table>
+ </div>
+ <h2 class="section-title">Practice summaries</h2>
+ <div class="tablewrap mb-4">
+ <table>
+ <thead><tr><th>Rep</th><th>Sessions</th><th>Avg score</th><th>Roleplay</th><th>Reviews</th><th>Last practice</th></tr></thead>
+ <tbody id="adminPracticeTbody"></tbody>
+ </table>
+ </div>
+<div class="detail-panel" id="adminDetail" style="display:none">
+ <h2 id="adminDetailTitle">User detail</h2>
+ <div id="adminDetailBody" class="hint"></div>
+ </div>
+</section>
+
+<!-- ============ DOCUMENTS (all signed-in users) ============ -->
+<section class="panel" id="p-docs" aria-labelledby="h-docs">
+ <header class="page-head"><div class="page-title">
+ <h1 id="h-docs">Sales library</h1>
+ <p class="sub">PDFs, study guides and <b>training videos</b> for every signed-in user. Open, download or watch in place. Content syncs from <code>Sales Docs/</code> (and <code>Sales Docs/training/</code> for MP4s) on deploy.</p>
+ </div></header>
+ <div class="toolbar docs-toolbar">
+ <div class="toolbar-row">
+ <label class="search-field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Search documents</span><input type="search" id="docsSearch" placeholder="Search title, category, description…"></label>
+ <label class="select-field"><span class="sr-only">Type</span>
+ <select id="docsType">
+ <option value="">All types</option>
+ <option value="pdf">PDF</option>
+ <option value="mp4">Video (MP4)</option>
+ <option value="md">Markdown</option>
+ <option value="html">HTML</option>
+ </select>
+ </label>
+ <span class="spacer"></span>
+ <span class="stats" id="docsStats">Loading…</span>
+ <button type="button" class="btn" id="docsRefresh"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Refresh</button>
+ </div>
+ </div>
+ <div class="docs-cats" id="docsCats" aria-label="Filter by category"></div>
+ <div class="docs-grid" id="docsGrid"></div>
+ <p class="empty-state" id="docsEmpty" style="display:none">No documents match. Clear the search or pick another category or type. Drop training <code>.mp4</code> files into <code>Sales Docs/training/</code> and run <code>npm run academy:sync-docs</code>.</p>
+</section>
+
+<!-- ============ OUTBOUND DRAFTS ============ -->
+<section class="panel" id="p-drafts" aria-labelledby="h-drafts">
+ <header class="page-head"><div class="page-title">
+ <h1 id="h-drafts">Outbound desk</h1>
+ <p class="sub">Human-approved email drafts only — <b>never auto-send</b>. Approve here, then send from Outlook or LeadAgent. Queue a draft from a lead profile (<b>Queue draft</b>) or write one below.</p>
+ </div></header>
+ <div class="toolbar">
+ <div class="toolbar-row">
+ <label class="select-field"><span class="sr-only">Filter drafts</span>
+ <select id="draftFilter">
+ <option value="">All</option>
+ <option value="pending_approval" selected>Pending approval</option>
+ <option value="approved">Approved</option>
+ <option value="sent">Sent</option>
+ <option value="rejected">Rejected</option>
+ </select>
+ </label>
+ <span class="spacer"></span>
+ <span class="stats" id="draftStats"></span>
+ <button type="button" class="btn" id="draftRefresh"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Refresh</button>
+ </div>
+ </div>
+ <div class="card mb-3">
+ <h2>New draft</h2>
+ <div class="grid-2">
+ <div class="field"><label for="draftLeadKey">Lead name or key</label><input type="text" id="draftLeadKey" placeholder="Business name or name|city"></div>
+ <div class="field"><label for="draftSubject">Subject</label><input type="text" id="draftSubject" placeholder="Email subject"></div>
+ </div>
+ <div class="field mt-2"><label for="draftBody">Body</label><textarea id="draftBody" class="tall" placeholder="Primary email body…"></textarea></div>
+ <div class="btn-row mt-2">
+ <button type="button" class="btn p" id="draftCreate">Queue for approval</button>
+ <span class="hint" id="draftCreateMsg" role="status"></span>
+ </div>
+ </div>
+ <div class="tablewrap">
+ <table>
+ <thead><tr><th>When</th><th>Lead</th><th>Subject</th><th>Status</th><th>Actions</th></tr></thead>
+ <tbody id="draftTbody"></tbody>
+ </table>
+ </div>
+ <div class="card mt-3" id="draftDetail" style="display:none">
+ <h2 id="draftDetailTitle">Draft</h2>
+ <pre id="draftDetailBody" class="draft-body"></pre>
+ <div class="btn-row mt-3">
+ <button type="button" class="btn p" id="draftApprove">Approve</button>
+ <button type="button" class="btn" id="draftReject">Reject</button>
+ <button type="button" class="btn o" id="draftMarkSent">Mark sent</button>
+ <button type="button" class="btn" id="draftCopy">Copy body</button>
+ <button type="button" class="btn ghost" id="draftDetailClose">Close</button>
+ </div>
+ </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section class="panel" id="p-settings" aria-labelledby="h-settings">
+ <header class="page-head"><div class="page-title">
+ <h1 id="h-settings">AI models</h1>
+ <p class="sub">OpenAI runs on the FloGuard Sales Rev platform key for every user — no personal API key needed. Pick how smart each tool should be. Soft cap: <b>50,000 tokens</b> per user, then AI pauses until an admin approves more.</p>
+ </div></header>
+ <div class="card kv narrow">
+ <div class="warn">AI is ready for everyone on this site. Usage is billed to FLOGUARD SALES REV. Prefer <b>Auto — pick for me</b> unless you want a fixed model.</div>
+ <div class="field"><label for="modelSel-default">Default model</label><select id="modelSel-default" class="modelSel"></select></div>
+ <div class="hint"><b>Auto — pick for me</b> is the recommended skill: it routes each task to the right model — quick drills and Q&amp;A go to a fast mini model, live roleplay goes to a strong conversational model, and pitch reviews go to a deep-analysis model. Every answer shows which model handled it, so you can override any time.</div>
+ <div class="field"><label for="customModel">Custom model id (optional — overrides list)</label><input type="text" id="customModel" placeholder="e.g. a newer model id"></div>
+ <div class="btn-row"><button class="btn p" id="saveModels">Save model prefs</button></div>
+ <div class="hint" id="keyMsg" role="status"></div>
+ </div>
+</section>
+
+<!-- ============ FSI FLOOD MAP COMMAND CENTER ============ -->
+<!-- Owned by js/16-fsi-map.js + js/19-map-next.js (+ css/map-next.css). Icons not in the sprite are inline. -->
+<section class="panel panel--map" id="p-fsi" aria-labelledby="h-fsi">
+ <header class="page-head page-head--compact fsi-head">
+  <div class="page-title">
+   <h1 id="h-fsi">Flood susceptibility map</h1>
+   <p class="sub">Volusia dial list and territory map. <b>Terrain is the gate, rainfall is the trigger</b> — Zone X clay bowls often outrank FEMA AE ridges. Colour = terrain band; size and list rank = live FSI.</p>
+  </div>
+ </header>
+
+ <div class="fsi-toolbar" id="fsiToolbar">
+ <div class="fsi-toolbar-row">
+ <div class="fsi-presets" id="fsiPresets" role="group" aria-label="Filter presets">
+ <button type="button" data-preset="must" class="on">Must dial</button>
+ <button type="button" data-preset="storm" class="preset-storm" title="Parcels where it rained hardest yesterday (rainfall cells, last completed day)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/></svg>Storm list</button>
+ <button type="button" data-preset="top">Top risk</button>
+ <button type="button" data-preset="claim_hot">Claim-hot neighbourhood</button>
+ <button type="button" data-preset="zone_x">Zone X bowls</button>
+ <button type="button" data-preset="clay">Clay / D soils</button>
+ <button type="button" data-preset="fema">FEMA mapped</button>
+ <button type="button" data-preset="clear">Clear filters</button>
+ </div>
+ <span class="fsi-source" id="fsiSource" title="Where these parcels come from">Loading</span>
+ <span class="stats fsi-stats" id="fsiStats" role="status">Open this tab to load the map…</span>
+ <div class="fsi-filter-wrap">
+ <button type="button" class="btn btn--sm" id="fsiFiltersBtn" aria-expanded="false" aria-controls="fsiControls"><svg class="ic" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>Filters<span class="fsi-fcount num" id="fsiFiltersCount" hidden></span></button>
+ <div class="fsi-controls" id="fsiControls" role="group" aria-label="Score, size and overlays">
+ <div class="field field--inline"><label for="fsiMinScore">Min live score</label><input type="text" id="fsiMinScore" value="0" inputmode="decimal" class="num-input"></div>
+ <div class="field field--inline"><label for="fsiLimit">Max parcels</label><input type="text" id="fsiLimit" value="200" inputmode="numeric" class="num-input" title="Must dial defaults to top 200"></div>
+ <div class="toggles" role="group" aria-label="Map overlays">
+ <label class="toggle"><input type="checkbox" id="fsiNfhl"><span>FEMA flood zones</span></label>
+ <label class="toggle" title="NFIP claims per census block group (OpenFEMA). Neighbourhood totals, never this owner's claim."><input type="checkbox" id="fsiClaims" checked><span>Insurance claims</span></label>
+ <label class="toggle toggle--sub" title="Older census-tract claim heat. Neighbourhood aggregate, not personal claims. Works without the block-group tables."><input type="checkbox" id="fsiClaimHeat"><span>Tract heat</span></label>
+ </div>
+ </div>
+ </div>
+ <button type="button" class="btn btn--sm" id="fsiTop">Top countywide</button>
+ <button type="button" class="btn btn--sm p" id="fsiSearchArea">Search this area</button>
+ </div>
+ <div class="fsi-claims-bar" id="fsiClaimsBar" role="group" aria-label="Insurance claims filters">
+ <div class="fsi-claims-ctrls" id="fsiClaimsCtrls">
+ <div class="seg seg--sm" id="fsiClaimsZone" role="group" aria-label="Which claims to shade">
+ <button type="button" data-cz="all" class="on" aria-pressed="true">All<span class="opt"> claims</span></button>
+ <button type="button" data-cz="x" aria-pressed="false" title="Claims outside mapped flood zones: FloGuard's gold segment">Zone X<span class="opt"> only</span></button>
+ <button type="button" data-cz="sfha" aria-pressed="false" title="Claims inside FEMA special flood hazard areas (A/V zones)">SFHA<span class="opt"> only</span></button>
+ </div>
+ <div class="seg seg--sm" id="fsiClaimsWin" role="group" aria-label="Time window">
+ <button type="button" data-cw="5y" aria-pressed="false">5<span class="opt"> </span>yr</button>
+ <button type="button" data-cw="10y" class="on" aria-pressed="true">10<span class="opt"> </span>yr</button>
+ <button type="button" data-cw="all" aria-pressed="false">All</button>
+ </div>
+ <div class="fsi-event-chips" id="fsiClaimsEvents" role="group" aria-label="Storm events"></div>
+ </div>
+ <p class="fsi-claims-note" id="fsiClaimsStatus" role="status">Neighbourhood totals (census block group) from OpenFEMA. Never this owner's claim. Not insurance advice.</p>
+ </div>
+ </div>
+
+ <div class="fsi-banner" id="fsiBanner" role="status"></div>
+
+ <div class="fsi-layout">
+ <div class="fsi-mapcol">
+ <div class="fsimap" id="fsiMap" role="application" aria-label="Flood susceptibility map"></div>
+ <div class="fsi-mapsearch" id="fsiMapSearch" role="search">
+ <label class="search-field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Find an address, owner or parcel id</span><input type="search" id="fsiMapSearchInput" placeholder="Find address, owner or parcel id" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="fsiMapSearchResults" aria-autocomplete="list"></label>
+ <div class="fsi-search-results" id="fsiMapSearchResults" role="listbox" aria-label="Search results" hidden></div>
+ </div>
+ <div class="fsi-maptools" role="toolbar" aria-label="Map tools">
+ <button type="button" class="fsi-tool" id="fsiLayersBtn" aria-expanded="false" aria-controls="fsiLayersPop" title="Layers and opacity"><svg class="ic" aria-hidden="true"><use href="#i-layers-2"/></svg><span class="sr-only">Layers and opacity</span></button>
+ <button type="button" class="fsi-tool" id="fsiBoxSel" aria-pressed="false" title="Select parcels: drag a box (desktop: Shift+drag works too)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h2"/><path d="M14 3h1"/><path d="M3 9v1"/><path d="M21 9v2"/><path d="M3 14v1"/><path d="m12 12 4 10 1.7-4.3L22 16Z"/></svg><span class="sr-only">Box select parcels</span></button>
+ </div>
+ <div class="fsi-layers-pop" id="fsiLayersPop" role="dialog" aria-label="Layers and opacity" hidden>
+ <h4>Layers</h4>
+ <div class="fsi-op-row"><label for="fsiOpFema">FEMA flood zones</label><input type="range" id="fsiOpFema" min="10" max="100" step="5" value="45"><output for="fsiOpFema">45%</output></div>
+ <div class="fsi-op-row"><label for="fsiOpClaims">Insurance claims</label><input type="range" id="fsiOpClaims" min="10" max="100" step="5" value="45"><output for="fsiOpClaims">45%</output></div>
+ <div class="fsi-op-row"><label for="fsiOpParcels">Parcels</label><input type="range" id="fsiOpParcels" min="10" max="100" step="5" value="90"><output for="fsiOpParcels">90%</output></div>
+ <p class="hint" id="fsiLayersNote">Basemap follows the app theme. Parcel outlines draw from zoom 15.</p>
+ </div>
+ <div class="fsimap-legend" id="fsiLegend" aria-label="Map legend"></div>
+ <div class="fsi-boxsel-hint" id="fsiBoxHint" role="status" hidden>Drag a box over parcels to select them · Esc cancels</div>
+ </div>
+ <div class="fsi-sidecol">
+ <div class="fsi-side-head">
+ <h2>Ranked targets</h2>
+ <span class="stats" id="fsiListStats"></span>
+ </div>
+ <div class="fsi-list-tools">
+ <label class="search-field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Search parcels</span><input type="search" id="fsiSearchText" placeholder="Search address, owner, id…" autocomplete="off"></label>
+ <select id="fsiCityFilter" aria-label="Filter by city" title="Territory city">
+ <option value="">All cities</option>
+ </select>
+ </div>
+ <div class="fsi-city-chips" id="fsiCityChips" aria-label="Quick city filters"></div>
+ <div class="fsi-active-filters" id="fsiActiveFilters"></div>
+ <div class="fsi-bulk" id="fsiBulk" role="toolbar" aria-label="Bulk actions">
+ <label class="fsi-selall"><input type="checkbox" id="fsiSelectAll" class="ck"> Select all</label>
+ <span class="fsi-selcount"><b id="fsiSelCount">0</b> selected</span>
+ <span class="spacer"></span>
+ <button type="button" class="btn btn--sm o" id="fsiBulkLeads">Add to leads</button>
+ <button type="button" class="btn btn--sm o" id="fsiBulkEnrich" title="Add selected parcels as leads, then bulk-enrich phone/email">Add + enrich</button>
+ <button type="button" class="btn btn--sm" id="fsiBulkCsv">Export CSV</button>
+ <button type="button" class="btn btn--sm btn--icon ghost" id="fsiBulkClear" aria-label="Clear selection" title="Clear selection"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+ </div>
+ <div class="fsi-list" id="fsiList" role="listbox" aria-label="Ranked parcels"></div>
+ <div class="fsi-drawer" id="fsiDrawer" aria-live="polite" aria-labelledby="fsiDrName">
+ <div class="fsi-sheet-handle" aria-hidden="true"></div>
+ <div class="fsi-dr-head">
+ <div class="fsi-dr-title">
+ <h3 id="fsiDrName">Select a parcel</h3>
+ <p class="addr" id="fsiDrAddr"></p>
+ </div>
+ <button type="button" class="btn btn--icon btn--sm ghost" id="fsiDrClose" aria-label="Close parcel details" title="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+ </div>
+ <p class="headline" id="fsiDrHeadline"></p>
+ <div class="meters" id="fsiDrMeters"></div>
+ <div class="fsi-nbhd" id="fsiDrClaims" hidden></div>
+ <details class="fsi-why" id="fsiDrWhy">
+ <summary><svg class="ic" aria-hidden="true"><use href="#i-circle-gauge"/></svg>Why this score<svg class="ic chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+ <div class="fsi-breakdown" id="fsiDrBreakdown"></div>
+ </details>
+ <div class="meta fsi-dr-chips" id="fsiDrChips"></div>
+ <div class="fsi-suggest" id="fsiDrSuggest" style="display:none">
+ <h4>Suggested causes (soft · assess on-site)</h4>
+ <div id="fsiDrSuggestChips"></div>
+ <p class="hint">Soft tags from FSI / soil / zone / value — not a product quote. Assessment decides French drain vs sump vs yard.</p>
+ </div>
+ <div class="fsi-acts" id="fsiDrActs">
+ <button type="button" class="btn o" data-fsi-act="lead">Add to leads</button>
+ <button type="button" class="btn" data-fsi-act="maps">Open in Maps</button>
+ <button type="button" class="btn" data-fsi-act="copy">Copy address</button>
+ <button type="button" class="btn" data-fsi-act="draft">Queue draft</button>
+ </div>
+ <div class="fsi-msg" id="fsiDrMsg" role="status"></div>
+ <div class="fsi-report" id="fsiDrReport" role="group" aria-label="Report what you saw on site">
+ <span class="fsi-report-q">Score wrong? Report what you saw:</span>
+ <button type="button" class="btn btn--sm" data-fsi-report="water" aria-pressed="false">Water confirmed</button>
+ <button type="button" class="btn btn--sm" data-fsi-report="no_problem" aria-pressed="false">Not a problem</button>
+ <span class="fsi-report-msg" id="fsiDrReportMsg" role="status"></span>
+ </div>
+ <p class="fsi-disclaimer">Not an inspection, insurance quote, or guarantee. Free on-site assessment does the diagnosing. Parcel records are public; DNC / CAN-SPAM still govern outreach.</p>
+ </div>
+ </div>
+ </div>
+ <p class="hint compliance">FSI ranks a call list from public terrain, soil, flood-zone, and neighbourhood insurance-claim data. Residential + commercial + condos stay dialable. Weights are literature defaults, not calibrated. Claims are census block-group (or tract) totals from OpenFEMA, never a statement about one owner, and never insurance advice. Scrub DNC before dialing.</p>
+</section>
+
+
+<!-- PROFILE DRAWER -->
+<div class="drawer-bg" id="profileDrawer" aria-hidden="true">
+ <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="pfName">
+ <div class="drawer-head">
+ <div class="drawer-title">
+ <h2 id="pfName">Business</h2>
+ <div class="meta" id="pfMeta"></div>
+ </div>
+ <button type="button" class="btn btn--icon ghost" id="pfClose" title="Close" aria-label="Close lead"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+ </div>
+ <div class="badges" id="pfBadges"></div>
+ <section id="pfPreliminary" class="wfs-card" aria-live="polite" hidden></section>
+ <div class="wfs-card" id="pfFitness" hidden></div>
+ <div class="act-row">
+ <div class="actbar" id="pfActBar"></div>
+ <div class="ext-actions" id="pfExtActions" hidden></div>
+ </div>
+ <section class="sec estimate-files" id="pfEstimateFiles" aria-labelledby="efHeading">
+ <div class="ef-heading">
+ <h3 id="efHeading">Estimates <span class="badge" id="efCount" hidden></span></h3>
+ <button type="button" class="btn btn--sm" id="efAdd" aria-expanded="false" aria-controls="efForm" disabled><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Upload PDF</button>
+ </div>
+ <form id="efForm" hidden>
+ <fieldset>
+ <legend class="sr-only">Add a private estimate PDF</legend>
+ <p class="hint">Only CRM staff can access these files. Uploading saves a new version without contacting the customer.</p>
+ <label for="efFile">PDF up to 3 MB</label>
+ <input type="file" id="efFile" accept=".pdf,application/pdf" required>
+ <label for="efTitle">Estimate title</label>
+ <input id="efTitle" type="text" required maxlength="120" autocomplete="off" placeholder="Yard drainage plan">
+ <label for="efDate">Estimate date</label>
+ <input id="efDate" type="date" required>
+ <div class="ef-prices">
+ <label>First step ($)<input id="efFirst" type="number" required inputmode="decimal" min="0" max="99999999.99" step="0.01"></label>
+ <label>Full total ($)<input id="efFull" type="number" inputmode="decimal" min="0" max="99999999.99" step="0.01" aria-describedby="efTotalHint"></label>
+ </div>
+ <p id="efTotalHint" class="hint">The full total includes the first step. Leave it blank for an assessment only.</p>
+ <div class="ef-actions">
+ <button type="submit" class="btn btn--sm p">Save PDF</button>
+ <button type="button" class="btn btn--sm" id="efCancel">Cancel</button>
+ </div>
+ </fieldset>
+ </form>
+ <div id="efStatus" role="status" aria-live="polite"></div>
+ <button id="efRetry" type="button" class="btn btn--sm" hidden>Reload files</button>
+ <div id="efHistory"></div>
+ </section>
+ <div class="sec sec-pipeline" id="pfPipeline">
+ <h3>Pipeline</h3>
+ <div class="pl-row">
+ <div class="pl-stage"><label for="pfStage">Stage</label><select id="pfStage"></select></div>
+ <div class="pl-days" id="pfStageDays"></div>
+ </div>
+ <div class="pl-next" id="pfNext"></div>
+ </div>
+ <div class="sec" id="pfPhonesSec">
+ <h3 class="sec-h">Phone numbers <span class="ph-state" id="pfEnrichState"></span></h3>
+ <div id="pfPhones"></div>
+ <p class="hint mt-2">DNC and litigator numbers cannot be called or texted from the CRM. Scrub any number marked <b>Not scrubbed</b> before dialing.</p>
+ </div>
+ <div class="sec" id="pfActivitySec">
+ <h3>Activity</h3>
+ <form class="quick-note" id="pfQuickNote"><label class="sr-only" for="pfQuickNoteText">Add a note</label><input id="pfQuickNoteText" type="text" placeholder="Add a note and press Enter" autocomplete="off"><button type="submit" class="btn btn--sm">Add note</button></form>
+ <div id="pfTimeline" class="timeline">No activity yet.</div>
+ </div>
+ <div class="sec">
+ <h3>Causes</h3>
+ <div class="cause-checks full" id="pfCauses"></div>
+ <p class="hint mt-2">Each cause has its own status. Coach, queue draft and the list tabs use the active cause only.</p>
+ </div>
+ <div class="sec" id="pfMgmtSec" style="display:none">
+ <h3>Management company (B2B)</h3>
+ <div class="mgmt-row">
+ <div>
+ <label for="pfMgmtCompany">Company</label>
+ <select id="pfMgmtCompany"><option value="">— None —</option></select>
+ </div>
+ <button type="button" class="btn" id="pfMgmtAddBtn" title="Add a management company"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>New</button>
+ </div>
+ <div class="mgmt-new" id="pfMgmtNew">
+ <label for="pfMgmtNewName">Company name</label>
+ <input id="pfMgmtNewName" placeholder="e.g. Coastal Property Pros">
+ <div class="grid-2 mt-2">
+ <div><label for="pfMgmtNewPhone">Phone</label><input id="pfMgmtNewPhone" placeholder="(386) …"></div>
+ <div><label for="pfMgmtNewContact">Contact</label><input id="pfMgmtNewContact" placeholder="PM name"></div>
+ </div>
+ <div class="btn-row mt-2">
+ <button type="button" class="btn p" id="pfMgmtSaveNew">Save company</button>
+ <button type="button" class="btn ghost" id="pfMgmtCancelNew">Cancel</button>
+ </div>
+ </div>
+ <p class="hint mt-2">Property managers / HOAs for portfolio outreach. Companies are saved in this browser and ride along with the lead on sync.</p>
+ </div>
+ <div class="sec" id="pfMntSec" style="display:none">
+ <h3>Maintenance schedule</h3>
+ <div class="grid-2">
+ <div><label for="pfMntLast">Last service</label><input id="pfMntLast" type="date"></div>
+ <div><label for="pfMntFreq">Frequency</label>
+ <select id="pfMntFreq">
+ <option value="">—</option>
+ <option value="monthly">Monthly</option>
+ <option value="quarterly">Quarterly</option>
+ <option value="yearly">Yearly</option>
+ <option value="as_needed">As needed</option>
+ </select>
+ </div>
+ <div><label for="pfMntNext">Next due</label><input id="pfMntNext" type="date"></div>
+ <div><label for="pfMntPlan">Plan / notes</label><input id="pfMntPlan" placeholder="Storm-ready plan, pump check…"></div>
+ </div>
+ <p class="hint mt-2">Use Leads → Maintenance → <b>Due this month</b> for the callback list. Changing last service + frequency auto-fills next due if empty.</p>
+ </div>
+ <div class="sec">
+ <h3>Location &amp; industry</h3>
+ <div><label for="pfAddress">Site address</label><input id="pfAddress" placeholder="123 Palm Ave, Port Orange, FL 32127"></div>
+ <div class="grid-3 mt-2">
+ <div><label for="pfCity">City / area</label><input id="pfCity" list="cityList" placeholder="e.g. Daytona Beach"></div>
+ <div><label for="pfZip">ZIP</label><input id="pfZip" placeholder="32127" inputmode="numeric"></div>
+ <div><label for="pfIndustry">Industry</label><input id="pfIndustry" list="indList" placeholder="e.g. Home Services"></div>
+ </div>
+ <div class="grid-2 mt-2">
+ <div><label for="pfParcelId">Parcel ID</label><input id="pfParcelId" placeholder="Volusia parcel id" readonly></div>
+ <div><label for="pfSource">Source</label><input id="pfSource" readonly></div>
+ </div>
+ <p class="hint mt-2">FSI map leads use <b>public property-appraiser</b> owner + site address. Phone/email are not on the tax roll — fill after skip-trace or LeadAgent enrich. DNC still applies before dialing.</p>
+ </div>
+ <div class="sec">
+ <h3>Contact &amp; deal</h3>
+ <div class="grid-2">
+ <div><label for="pfPhone">Phone</label><input id="pfPhone" placeholder="not on tax roll — enrich"></div>
+ <div><label for="pfEmail">Email</label><input id="pfEmail" type="email" placeholder="not on tax roll — enrich"></div>
+ <div><label for="pfContact">Contact</label><input id="pfContact"></div>
+ <div><label for="pfOwner">Owner (rep)</label><input id="pfOwner" placeholder="rep username"></div>
+ <div><label for="pfWebsite">Website</label><input id="pfWebsite"></div>
+ <div><label id="pfStatusLabel" for="pfStatus">Status</label><select id="pfStatus"></select></div>
+ <div><label for="pfPackage">Package</label><input id="pfPackage" placeholder="Basic / Silver / pilot"></div>
+ <div><label for="pfAmount">Amount ($)</label><input id="pfAmount" type="number" min="0" step="1" class="num"></div>
+ <div><label for="pfFollow">Next follow-up</label><input id="pfFollow" type="datetime-local"></div>
+ </div>
+ </div>
+ <div class="sec">
+ <h3>Notes &amp; context</h3>
+ <p class="hint">Call notes, DNS lines and research live here (not on the list grid).</p>
+ <textarea id="pfNotes" aria-label="Notes" placeholder="Notes, fitness gaps, next steps…"></textarea>
+ <div class="btn-row mt-3">
+ <button type="button" class="btn p" id="pfSave">Save profile</button>
+ <button type="button" class="btn" id="pfRemoveList">Uncheck active cause</button>
+ <span class="spacer"></span>
+ <button type="button" class="btn danger" id="pfDelete">Delete forever</button>
+ </div>
+ </div>
+ <div class="sec">
+ <h3>Log activity (detailed)</h3>
+ <div class="grid-2">
+ <div><label for="pfLogType">Type</label>
+ <select id="pfLogType"><option value="call">Call</option><option value="email">Email</option><option value="sms">Text</option><option value="note">Note</option><option value="status">Status</option></select>
+ </div>
+ <div><label for="pfLogOutcome">Outcome</label>
+ <select id="pfLogOutcome">
+ <option value="">-</option>
+ <option>no_answer</option><option>left_vm</option><option>callback</option>
+ <option>interested</option><option>quoted</option><option>deposit</option>
+ <option>not_interested</option><option>wrong_number</option>
+ </select>
+ </div>
+ </div>
+ <label for="pfLogDetail">Detail</label>
+ <textarea id="pfLogDetail" placeholder="What happened?"></textarea>
+ <div class="btn-row mt-2"><button type="button" class="btn o" id="pfLogSave">Log activity</button></div>
+ </div>
+ <div class="sec">
+ <h3>Category playbook</h3>
+ <div id="pfPlaybook" class="hint"></div>
+ </div>
+ </div>
+</div>
+
+<footer class="foot">FLOGUARD SALES REV — white-label training build. Leads save in this browser and sync for admin analytics when online. AI uses the shared FLOGUARD SALES REV OpenAI account (no personal keys). Soft cap 50k tokens/user pending admin approval. AI guidance is practice material — verify facts, prices, and business info before repeating them to a customer.</footer>
+</main>
+</div><!-- /main-col -->
+
+<!-- Mobile bottom tab bar (shortcuts into #nav; see js/17-shell.js) -->
+<nav class="tabbar" id="tabbar" aria-label="Quick">
+ <button type="button" data-go="leads"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Leads</span></button>
+ <button type="button" data-go="fsi"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg><span>Map</span></button>
+ <button type="button" data-go="drafts"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg><span>Outbound</span></button>
+ <button type="button" data-go="coach"><svg class="ic" aria-hidden="true"><use href="#i-headphones"/></svg><span>Coach</span></button>
+ <button type="button" data-go="more" aria-controls="nav"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg><span>More</span></button>
+</nav>
+
+<!-- Token lock overlay -->
+<div id="usageLock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+ <div class="lock-card">
+ <h2 id="lockTitle">AI usage limit reached</h2>
+ <p class="sub" id="lockMsg">This account has used its token budget. An admin must approve more usage before AI Coach, Roleplay, and Pitch Review continue.</p>
+ <div class="row2">
+ <button class="btn p" id="requestUnlockBtn">Request admin approval</button>
+ <button class="btn" id="lockDismissBtn">Dismiss</button>
+ </div>
+ <div class="hint mt-2" id="lockStatus" role="status"></div>
+ </div>
+</div>
+
+<script src="js/01-data.js?v=c4b32b4141"></script>
+<script src="js/02-crm-core.js?v=a0688681ba"></script>
+<script src="js/03-ai-prompts.js?v=d3a8932dc7"></script>
+<script src="js/04-state.js?v=6394045867"></script>
+<script src="js/05-nav.js?v=9260a5b3a3"></script>
+<script src="js/06-leads.js?v=282b917620"></script>
+<script src="js/07-chat.js?v=611000fd68"></script>
+<script src="js/08-roleplay.js?v=fe2cb3c5b5"></script>
+<script src="js/09-review.js?v=a321b45871"></script>
+<script src="js/10-settings.js?v=fd3bc888d3"></script>
+<script src="js/11-auth.js?v=5d85abac4f"></script>
+<script src="js/12-admin.js?v=d1411e40c4"></script>
+<script src="js/13-boot.js?v=e7d4fb22af"></script>
+<script src="js/14-drafts.js?v=968506369e"></script>
+<script src="js/15-docs.js?v=3ea3e567de"></script>
+<script src="js/16-fsi-map.js?v=28fcd228c8"></script>
+<script src="js/17-shell.js?v=93b657117f"></script>
+<script src="js/18-leads-next.js?v=6a2d986028"></script>
+<script src="js/18b-leads-views.js?v=6f9d6e5b05"></script>
+<script src="js/18c-leads-enrich.js?v=75f9d0a367"></script>
+<script src="js/18d-leads-drawer.js?v=7ba1b4aec9"></script>
+<script src="js/19a-map-pure.js?v=9306ef62dd"></script>
+<script src="js/19-map-next.js?v=3f2039546b"></script>
+<script src="js/22-preliminary.js?v=f1c062eee6"></script>
+<script src="js/20-estimates.js?v=e3c4228f76"></script>
+<script src="js/23-estimate-files.js?v=a6112537d2"></script>
+<script src="js/21-push.js?v=4363dfb075"></script>
+</div><!-- /appRoot -->
+</body>
+</html>
