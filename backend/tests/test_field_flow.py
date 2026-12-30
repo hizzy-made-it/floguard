@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, patch
 from PIL import Image
 from field_quote import BOOK, RATES, assess, calculate, pdf
 from field_flow import LAYOUT, Flow, lead_fingerprint
-from estimate_pdf import Page, stages
+from estimate_pdf import Page, content, stages
 from field_inbox import OWN, STOP, inbound, voice, voice_text
 from field_routes import microsoft_scope, routes
 from types import SimpleNamespace
@@ -67,6 +67,16 @@ class Pricing(unittest.TestCase):
         self.assertTrue(start)
         self.assertEqual(sum(r['extended'] for r in start+full),amount)
         self.assertEqual(sorted(r['code'] for r in start+full),sorted(r['code'] for r in priced))
+ def test_one_job_has_one_price(self):
+    priced,_=calculate([{'code':c,'qty':1,'basis':'Test','phase':'start'} for c in ['MOB-LS','LOC-LS','ELEV-LS','FRENCH-LF']])
+    start,full,kind=stages(priced,{})
+    self.assertEqual((start,full,kind),(priced,[],'fast_fix'))
+    self.assertTrue(content({**job,'rows':priced})['whole'])
+ def test_assumptions_reach_the_customer(self):
+    text=content({**job,'plan':{**plan,'brand':brand}})
+    self.assertEqual(text['callout'],brand['callout'])
+    self.assertIn(plan['assumptions'],text['fine'])
+    self.assertEqual(content(job)['callout'],plan['assumptions'])
  def test_customer_wording_is_checked(self):
     for change,flag in (({'intro':'We guarantee a dry yard'},'Check proposed wording'),({'storm':['Pay $20']},'Check proposed wording'),
                         ({'steps':[{'title':'Dig','body':'See https://example.org','phase':'full'}]},'Check proposed wording'),

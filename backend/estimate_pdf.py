@@ -138,8 +138,11 @@ def stages(rows, brand):
     """Split the priced rows into the first step and what the full system adds. The sum never changes."""
     codes = {r['code'] for r in rows}
     first = {r['code'] for r in rows if r.get('phase') == 'start'}
-    if not first or first == codes:
-        # Without a usable split, the checks come first, as in the December estimates.
+    if first == codes:
+        # One job with one price. Nothing is held back as conditional.
+        return list(rows), [], 'fast_fix' if codes - CHECKS else 'site_assessment'
+    if not first:
+        # Without a split, the checks come first, as in the December estimates.
         first = codes & CHECKS or codes
     if first - CHECKS - SETUP:
         # Setup and checks belong with the first work that needs them.
@@ -164,6 +167,7 @@ def content(job):
     brand = {} if plan.get('budget_only') else plan.get('brand') or {}
     start, full, kind = stages(job['rows'], brand)
     fix = kind == 'fast_fix'
+    whole = fix and not full
     label = 'fast fix' if fix else 'site assessment'
     maps = not plan.get('budget_only') and bool(geo.get('aerial')) and len(geo.get('boundary') or []) >= 3
     spots = (geo.get('spots') or []) if maps else []
@@ -178,6 +182,8 @@ def content(job):
     if full:
         lead = ('The full price includes the fast fix. We’ll confirm which work is needed and check the route before you commit to an installation.'
                 if fix else 'The first price covers the assessment. The full price includes it and the conditional repairs shown below. We’ll confirm the scope before starting any work.')
+    elif whole:
+        lead = 'One price covers the whole job below. We’ll confirm the route and quantities before you commit to an installation.'
     else:
         lead = 'The numbered steps below cover this price. We’ll provide a separate price for any further repairs once we can identify the cause.'
     steps = [s for s in brand.get('steps') or [] if s.get('title') and s.get('body')]
@@ -196,7 +202,8 @@ def content(job):
         kind=label, start=work_rows(start), full=work_rows(full), start_total=sum(r['extended'] for r in start),
         total=job.get('total') or 0,
         start_note=brand.get('start_note') or ('Start with the first repairs' if fix else 'Check the affected area'),
-        full_note=(brand.get('full_note') or 'Complete the work if needed') if full else 'Confirm the scope on site',
+        full_note=(brand.get('full_note') or 'Complete the work if needed') if full else 'One price covers the whole job' if whole else 'Confirm the scope on site',
+        whole=whole,
         intro=intro,
         told=[x for x in brand.get('told_us') or [] if x] or told_us(answers),
         found=found, note=note, spots=spots, maps=maps, lead=lead,
@@ -213,7 +220,7 @@ def content(job):
         check_caption='Orange marks show where we’ll check levels. The dashed outline is the approximate parcel.' if spots
         else 'The dashed outline is the approximate parcel.',
         fine=(f'Based on {credit} and USGS 3DEP terrain. ' if maps else 'Based on the information you submitted. ')
-        + 'Final quantities and price follow field checks. ' + (brand.get('excluded') or 'Work not listed above is excluded.')
+        + 'Final quantities and price follow field checks. ' + (names(plan.get('assumptions')).rstrip('. ') + '. ' if brand.get('callout') and plan.get('assumptions') else '') + (brand.get('excluded') or 'Work not listed above is excluded.')
         + ' Any outlet depends on field levels and permission. This preliminary estimate is not a contract or an engineering design.')
 
 
@@ -376,7 +383,7 @@ def hero(p, t, when):
 
 
 def cards(p, t):
-    full = (dollars(t['total']) if t['total'] else 'Pending') if t['full'] else 'After review'
+    full = (dollars(t['total']) if t['total'] else 'Pending') if t['full'] or t['whole'] else 'After review'
     first = dollars(t['start_total']) if t['start_total'] else 'Pending'
     for x, w, back, ink, label, value, note in [
             (LEFT, 165.75, ORANGE, '#FFFFFF', t['kind'].upper() + ' · START HERE', first, t['start_note']),
@@ -493,8 +500,8 @@ def build(job, t, images, pages):
             (kind + ' total', '', dollars(t['start_total']) if t['start_total'] else 'Pending'), True)
 
     p.start()
-    y = p.table(TOP - 1.5, 'FULL SYSTEM ADDS', t['full'] or [('Confirm the repair scope and quantities at the site walk', 'Pending')],
-                ('Full system total', f"(includes the {t['kind']})", dollars(t['total']) if t['full'] and t['total'] else 'After review'))
+    y = p.table(TOP - 1.5, 'FULL SYSTEM ADDS', t['full'] or [('Nothing more to add', 'Included') if t['whole'] else ('Confirm the repair scope and quantities at the site walk', 'Pending')],
+                ('Full system total', f"(includes the {t['kind']})", dollars(t['total']) if (t['full'] or t['whole']) and t['total'] else 'After review'))
     if y - 29.5 - 22.2 < BOTTOM:
         p.start()
         y = TOP + 28
