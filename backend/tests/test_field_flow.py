@@ -2,7 +2,8 @@ import asyncio, base64, io, os, unittest
 from unittest.mock import AsyncMock, patch
 from PIL import Image
 from field_quote import BOOK, RATES, assess, calculate, pdf
-from field_flow import Flow, lead_fingerprint
+from field_flow import LAYOUT, Flow, lead_fingerprint
+from estimate_pdf import Page, content, stages
 from field_inbox import OWN, STOP, inbound, voice, voice_text
 from field_routes import microsoft_scope, routes
 from types import SimpleNamespace
@@ -15,6 +16,11 @@ plan={'ready':True,'summary':'Water collects beside the home after rain. The own
       'plan':'Assess a shallow drainage route and confirm the discharge point during the walkthrough.',
       'assumptions':'Verify surface grades, utility locations and access before any work.',
       'lines':[{'code':c,'qty':q,'basis':'Illustrative allowance'} for c,q in [('MOB-LS',1),('LOC-LS',1),('FRENCH-LF',120),('SUMPSYS-EA',1),('SOLID4-LF',40),('GFCI-LS',1),('SOD-SF',200)]]}
+brand={'title':'Your Side Yard Plan','start_note':'Check the ground','full_note':'Move water to the pump','intro':'you reported water beside the home. We will check levels first.',
+       'told_us':['Water sits on the lawn.','It shows up in the side yard.'],'found':'The lot is nearly level.','found_note':'Maps cannot show buried pipe.',
+       'callout_title':'Why levels come first','callout':'Heights show which way water can leave.','excluded':'Interior repairs are not included.',
+       'steps':[{'title':'Check levels','body':'We measure the wet area.','phase':'start'},{'title':'Build the drain','body':'We install the drain.','phase':'full'}],
+       'changes':['Tree roots','Buried pipe'],'storm':['Take photos','Clear leaves']}
 buf=io.BytesIO()
 Image.new('RGB',(700,400),'#D4E6E4').save(buf,'JPEG')
 geo={'verified':True,'boundary':[[.2,.2],[.65,.27],[.51,.8],[.17,.77]],'credit':'Synthetic test map','aerial':base64.b64encode(buf.getvalue()).decode(),'samples':18,'low':14,'high':16,'lot':8500}
@@ -35,6 +41,48 @@ class Pricing(unittest.TestCase):
     self.assertTrue(assess(doc,geo,plan,{'email':'wrong'})[2])
  def test_pdf(self):
     self.assertTrue(pdf(job).startswith(b'%PDF'))
+ def test_header_and_footer_on_every_page(self):
+    long={**job,'plan':{**plan,'brand':brand},'concept':geo['aerial']}
+    codes=[c for c in RATES if c not in ('PUMP-EA','SUMPB-EA','CV-EA','TRENCH-LF','STONE57-CY','FABRIC-SY','PERF4-LF')]
+    long['rows'],long['total']=calculate([{'code':c,'qty':1,'basis':'Test','phase':'full'} for c in codes])
+    old={**job,'plan':{**plan,'budget_only':True},'geo':{'verified':False}}
+    for sample,pages in ((job,3),({**job,'plan':{**plan,'brand':brand}},3),(old,3),(long,None)):
+        drawn,put=[],Page.put
+        def record(page,x,y,text,*args,**kw):
+            drawn.append((page.pages,page.number,text))
+            return put(page,x,y,text,*args,**kw)
+        with patch.object(Page,'put',record):pdf(sample)
+        count=max(p for p,_,_ in drawn)
+        self.assertEqual(count,pages or count)
+        self.assertGreaterEqual(count,3)
+        for n in range(1,count+1):
+            texts=[t for p,at,t in drawn if p==count and at==n]
+            self.assertEqual(texts.count('PLAN + ESTIMATE'),1)
+            self.assertEqual(texts.count('FLOOD SOLUTIONS & MANAGEMENT'),1)
+            self.assertIn(f'Page {n} of {count}',texts)
+ def test_first_step_keeps_the_total(self):
+    for phases in ({},{'ELEV-LS':'start'},{'MOB-LS':'start','LOC-LS':'start','SOLID4-LF':'start'},dict.fromkeys(['MOB-LS','LOC-LS','ELEV-LS','SOLID4-LF','SOD-SF'],'start')):
+        priced,amount=calculate([{'code':c,'qty':1,'basis':'Test','phase':phases.get(c)} for c in ['MOB-LS','LOC-LS','ELEV-LS','SOLID4-LF','SOD-SF']])
+        start,full,_=stages(priced,{})
+        self.assertTrue(start)
+        self.assertEqual(sum(r['extended'] for r in start+full),amount)
+        self.assertEqual(sorted(r['code'] for r in start+full),sorted(r['code'] for r in priced))
+ def test_one_job_has_one_price(self):
+    priced,_=calculate([{'code':c,'qty':1,'basis':'Test','phase':'start'} for c in ['MOB-LS','LOC-LS','ELEV-LS','FRENCH-LF']])
+    start,full,kind=stages(priced,{})
+    self.assertEqual((start,full,kind),(priced,[],'fast_fix'))
+    self.assertTrue(content({**job,'rows':priced})['whole'])
+ def test_assumptions_reach_the_customer(self):
+    text=content({**job,'plan':{**plan,'brand':brand}})
+    self.assertEqual(text['callout'],brand['callout'])
+    self.assertIn(plan['assumptions'],text['fine'])
+    self.assertEqual(content(job)['callout'],plan['assumptions'])
+ def test_customer_wording_is_checked(self):
+    for change,flag in (({'intro':'We guarantee a dry yard'},'Check proposed wording'),({'storm':['Pay $20']},'Check proposed wording'),
+                        ({'steps':[{'title':'Dig','body':'See https://example.org','phase':'full'}]},'Check proposed wording'),
+                        ({'title':'x'*60},'Review long scope before sending')):
+        self.assertIn(flag,assess(doc,geo,{**plan,'brand':{**brand,**change}},doc)[2])
+    self.assertEqual(assess(doc,geo,{**plan,'brand':brand},doc)[2],flags)
  def test_voice(self):
     self.assertEqual(voice('New voicemail from (386) 555-0111','voice-noreply@google.com')['phone'],'3865550111')
     self.assertIsNone(voice('New voicemail from (386) 555-0111','x@example.org'))
@@ -117,6 +165,35 @@ class Review(unittest.IsolatedAsyncioTestCase):
     flow.set=AsyncMock()
     await flow.process({**job,'stop':True})
     self.assertEqual(flow.send.await_count,0)
+
+ async def test_redraw_keeps_the_price_and_waits(self):
+    import json
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock(),files=AsyncMock()),None,'','')
+    flow.set=AsyncMock();flow.send=AsyncMock();flow.jobs.count_documents.return_value=0
+    changed={**plan,'brand':brand,'lines':[{'code':'MOB-LS','qty':1,'basis':'Other','phase':'full'},{'code':'FRENCH-LF','qty':900,'basis':'Other','phase':'start'}]}
+    seen={}
+    async def service(op,**kw):
+        seen[op]=kw
+        return {'state':doc,'start':{'id':'resp_mock'},'poll':{'text':json.dumps(changed)}}[op]
+    draft={**job,'redraw':True,'images':[]}
+    with patch('field_flow.crm',side_effect=service):
+        await flow.process({**draft,'step':'astra'})
+        self.assertEqual(seen['start']['lines'],[{'code':r['code'],'qty':r['qty']} for r in rows])
+        await flow.process({**draft,'step':'poll','response':'resp_mock','started':0})
+    result=flow.set.await_args.kwargs
+    self.assertEqual(result['total'],total)
+    self.assertEqual([(r['code'],r['qty']) for r in result['rows']],[(r['code'],r['qty']) for r in rows])
+    await flow.process({**draft,**result,'flags':[],'step':'render'})
+    self.assertEqual(flow.set.await_args.args[1],'review')
+    self.assertEqual(flow.set.await_args.kwargs['layout'],LAYOUT)
+    self.assertFalse(flow.set.await_args.kwargs['notify_owner'])
+    flow.send.assert_not_awaited()
+ async def test_redraw_picks_only_unsent_drafts_once(self):
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.jobs.update_many.return_value=SimpleNamespace(modified_count=0)
+    await flow.redraw_drafts()
+    query=flow.jobs.update_many.await_args.args[0]
+    self.assertEqual((query['step'],query['mail'],query['redraw'],query['layout']),('review',{'$exists':False},{'$ne':True},{'$ne':LAYOUT}))
 
 class Inbox(unittest.IsolatedAsyncioTestCase):
  def flow(self,active=None,prior=None):

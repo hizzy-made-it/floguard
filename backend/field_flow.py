@@ -10,6 +10,7 @@ from lead_pages import DEFAULT_URL, FIELDS
 log=logging.getLogger('fieldflow')
 ROOT='https://api-production-7170c0a5.up.railway.app/api/flow'
 DAY=86400
+LAYOUT='branded-1'
 def key(s): return hashlib.sha256(s.encode()).hexdigest()
 def encode(data): return base64.b64encode(data).decode()
 def secret(): return os.getenv('LEAD_FORWARD_SECRET','').strip()
@@ -85,6 +86,14 @@ class Flow:
         await crm('record',lead_id=j['lead'],info=info)
         await self.jobs.update_one({'_id':j['_id'],'status':j['status']},{'$unset':{'dirty':''}})
 
+    async def redraw_drafts(self):
+        """Give unsent drafts that wait for review the current design. Each is tried once, stays in review and emails no customer."""
+        result=await self.jobs.update_many({'step':'review','pdf':{'$exists':True},'layout':{'$ne':LAYOUT},'mail':{'$exists':False},
+            'stop':{'$ne':True},'superseded':{'$ne':True},'redraw':{'$ne':True},'created':{'$gte':now()-30*DAY}},
+            {'$set':{'step':'prepare','redraw':True,'due':now(),'retry':0,'map_attempt':0,'status':'Updating PDF design','dirty':True},
+             '$unset':{'response':'','hf_url':'','hf_started':''}})
+        if result.modified_count:log.info('FG_REDRAW drafts=%s',result.modified_count)
+
     async def process(self,j):
         d=j['answers']; step=j['step']; v=j['_id']
         if j.get('mail') and not j.get('superseded') and not j.get('stop') and step in ('deliver','render'):
@@ -122,7 +131,8 @@ class Flow:
             images=['data:image/jpeg;base64,'+x for x in [g.get('aerial'),*j['images']] if x]
             while sum(map(len,images))>2900000:images.pop()
             items={k:r['label']+' ('+r['unit']+')' for k,r in RATES.items()}
-            ai=await crm('start',answers=facts,map={k:x for k,x in g.items() if k not in ['aerial','matched']},items=items,images=images)
+            ai=await crm('start',answers=facts,map={k:x for k,x in g.items() if k not in ['aerial','matched','grid']},items=items,images=images,
+                         lines=[{'code':r['code'],'qty':r['qty']} for r in j['rows']] if j.get('redraw') and j.get('rows') else None)
             if not ai.get('id'):
                 return await self.set(j,'review',status='Review required',flags=['Astra unavailable: '+str(ai.get('error'))[:70]],notify_owner=True)
             return await self.set(j,'poll',15,response=ai['id'],started=now(),status='Astra processing')
@@ -134,6 +144,10 @@ class Flow:
                 return await self.set(j,'review',status='Review required',flags=['No completed Astra response'])
             plan=json.loads(r['text'])
             state=await crm('state',lead_id=j['lead'])
+            if j.get('redraw') and j.get('rows'):
+                # A new design never changes what was already priced.
+                phases={l.get('code'):l.get('phase') for l in plan.get('lines',[])}
+                plan['lines']=[{**{k:r[k] for k in ('code','qty','basis')},'phase':phases.get(r['code'])} for r in j['rows']]
             rows,total,flags=assess(d,j['geo'],plan,state)
             if d.get('photos') and not j['images']:flags.append('Customer photos unavailable')
             return await self.set(j,'visual',plan=plan,rows=rows,total=total,flags=flags,status='Pricing complete')
@@ -167,9 +181,10 @@ class Flow:
             return await self.set(j,'render',visual='Concept unavailable')
         if step=='render':
             content=await asyncio.to_thread(pdf,j)
-            hold=bool(j['flags']) or os.getenv('FG_REVIEW_ALL')=='1'
+            hold=bool(j['flags']) or bool(j.get('redraw')) or os.getenv('FG_REVIEW_ALL')=='1'
             mode='Review' if hold else ('Automatic pricing only' if j['plan'].get('budget_only') else 'Automatic verified scope')
-            await self.set(j,'review' if hold else 'deliver',pdf=content,approval_mode=mode,status='Review required' if hold else 'PDF saved',notify_owner=hold)
+            await self.set(j,'review' if hold else 'deliver',pdf=content,layout=LAYOUT,approval_mode=mode,status='Review required' if hold else 'PDF saved',
+                           notify_owner=hold and not j.get('redraw'))
             await self.jobs.update_one({'_id':v},{'$unset':{'images':'','geo.aerial':'','concept':''}})
             return
         if step=='deliver':

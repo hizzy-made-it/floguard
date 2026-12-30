@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {enrichAddress,findParcel,geocode} from '../../server/lib/lead-pages/geo.js';
+import {enrichAddress,findParcel,geocode,lotSpots,planFrame,sampleFrame} from '../../server/lib/lead-pages/geo.js';
+import {map} from '../../server/lib/preliminary.js';
 import {storageGetJson} from '../../server/lib/supabase-rest.js';
 const ring=[[-81,29],[-80.999,29],[-80.999,29.001],[-81,29.001],[-81,29]];
 const pt={lon:-81,lat:29,matched:'415 N HALIFAX AVE, DAYTONA BEACH, FL, 32118'};
@@ -22,6 +23,26 @@ assert.equal(g.parcel.streetMatch,true);
 assert.equal(g.elev.points.length,20);
 assert.match(g.aerial.credit,/USGS/);
 assert.equal(decodeURIComponent(calls[0]).split('Daytona Beach').length,2);
+// The estimate PDF asks for a closer picture and a height for every part of it.
+const frame=planFrame(ring);
+assert.ok(Math.abs((frame.xmax-frame.xmin)/(frame.ymax-frame.ymin)-1.25)<1e-9);
+assert.equal(g.grid,null);
+const full=async (url,o)=>{
+  if(!url.includes('getSamples'))return mock(url,o);
+  const pts=JSON.parse(new URLSearchParams(o.body).get('geometry')).points;
+  return Response.json({samples:pts.map((p,i)=>({locationId:i,value:i%50===49?'NoData':4+(p[1]-29)*1000}))});
+};
+const grid=await sampleFrame(frame,{fetchImpl:full,timeoutMs:300});
+assert.equal(grid.z.length,grid.nx*grid.ny);
+assert.ok(grid.z.every(Number.isFinite));
+assert.ok(grid.z[0]>grid.z.at(-1),'north row first');
+assert.equal(await sampleFrame(frame,options),null);
+const plan=await map({address:addr,city:'Daytona Beach'},{fetchImpl:full,timeoutMs:300});
+assert.deepEqual(plan.spots.map(s=>s.name),['North side','East side','South side','West side']);
+assert.ok(plan.spots.every(s=>s.u>0&&s.u<1&&s.v>0&&s.v<1));
+assert.ok(plan.spots[0].v>plan.spots[2].v&&plan.spots[0].z>plan.spots[2].z);
+assert.ok(plan.grid&&plan.width_ft>0);
+assert.deepEqual(lotSpots(null),[]);
 state='415 S HALIFAX AVE';assert.equal(await findParcel(pt,addr,options),null);
 state='417 N HALIFAX AVE';assert.equal(await findParcel(pt,addr,options),null);
 state='415 N HALIFAX AVE UNIT 216';const units=await enrichAddress(addr,'Daytona Beach',options);assert.equal(units.ambiguous,true);assert.equal(units.parcel,null);

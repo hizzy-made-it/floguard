@@ -2,7 +2,7 @@ import asyncio, base64, hashlib, hmac, html, logging, os, re, secrets
 from datetime import datetime, timezone
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, Response, RedirectResponse
-from field_flow import Flow, ROOT, now, sig, secret, key, money, crm, encode, DAY
+from field_flow import Flow, LAYOUT, ROOT, now, sig, secret, key, money, crm, encode, DAY
 import field_calendar
 from field_inbox import inbound, reminders, poll
 
@@ -293,6 +293,8 @@ async def run(flow):
                 next_check=now()+900
                 check=await crm('check')
                 flow.model=check.get('model','unknown')
+                # The CRM deploys on its own. Redraw waiting drafts only once it writes for this design.
+                if check.get('layout')==LAYOUT:await flow.redraw_drafts()
                 log.info('FIELD_FLOW model=%s higgsfield=%s delivery=%s',flow.model,bool(os.getenv('HF_CREDENTIALS')),bool(os.getenv('RESEND_API_KEY')))
             # Recover forms saved before a process restart between CRM ack and queue insertion.
             doc=await flow.db.leads.find_one({'prelim_pending':True,'crm_lead_id':{'$exists':True}})

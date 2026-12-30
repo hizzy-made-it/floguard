@@ -209,6 +209,14 @@ export function frameFor(ring, { width = 1200, height = 675 } = {}) {
   return { xmin: cx - half, xmax: cx + half, ymin: cy - halfY, ymax: cy + halfY, width, height };
 }
 
+/** Tighter 5:4 frame for the estimate PDF: the lot fills about four fifths of the picture. */
+export function planFrame(ring) {
+  const { xmin, xmax, ymin, ymax } = bounds(ring.map(toMerc));
+  const half = Math.max(((xmax - xmin) * 1.22) / 2, ((ymax - ymin) * 1.22 * 1.25) / 2, 19);
+  const [cx, cy, halfY] = [(xmin + xmax) / 2, (ymin + ymax) / 2, half / 1.25];
+  return { xmin: cx - half, xmax: cx + half, ymin: cy - halfY, ymax: cy + halfY, width: 1350, height: 1080 };
+}
+
 export async function fetchAerial(frame, opts = {}) {
   const { xmin, ymin, xmax, ymax, width, height } = frame;
   const candidates=IMAGERY();
@@ -255,6 +263,71 @@ const ELEV_URL =
   process.env.LEAD_PAGE_ELEVATION_URL ||
   'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples';
 
+const bounds = (pts) => ({
+  xmin: Math.min(...pts.map((p) => p[0])),
+  xmax: Math.max(...pts.map((p) => p[0])),
+  ymin: Math.min(...pts.map((p) => p[1])),
+  ymax: Math.max(...pts.map((p) => p[1])),
+});
+
+/** Ground heights in feet for up to ~200 points, in the order given. NaN where there is no reading. */
+async function heights(pts, opts) {
+  const body = new URLSearchParams({
+    geometry: JSON.stringify({ points: pts, spatialReference: { wkid: 4326 } }),
+    geometryType: 'esriGeometryMultipoint',
+    returnFirstValueOnly: 'true',
+    f: 'json',
+  }).toString();
+  const j = await getJson(ELEV_URL, { ...opts, body, timeoutMs: Math.min(9000, opts.timeoutMs || 9000) });
+  const out = pts.map(() => NaN);
+  for (const s of j?.samples || []) {
+    const z = s.value == null || s.value === '' ? NaN : Number(s.value);
+    if (z > -50 && z < 500 && s.locationId in out) out[s.locationId] = Math.round(z * 3.28084 * 100) / 100;
+  }
+  return out;
+}
+
+/** Even grid of ground heights over a whole frame, north row first, or null when readings are missing. */
+export async function sampleFrame(frame, opts = {}, nx = 28, ny = 22) {
+  const pts = [];
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      pts.push(fromMerc([
+        frame.xmin + ((i + 0.5) / nx) * (frame.xmax - frame.xmin),
+        frame.ymax - ((j + 0.5) / ny) * (frame.ymax - frame.ymin),
+      ]));
+    }
+  }
+  const size = Math.ceil(pts.length / 4);
+  const parts = await Promise.all([0, 1, 2, 3].map((n) => heights(pts.slice(n * size, (n + 1) * size), opts)));
+  const z = parts.flat();
+  if (z.filter(Number.isFinite).length < z.length * 0.9) return null;
+  // Fill the odd gap from its neighbor along the row.
+  z.forEach((v, i) => {
+    if (!Number.isFinite(v)) z[i] = Number.isFinite(z[i - 1]) ? z[i - 1] : z.slice(i).find(Number.isFinite);
+  });
+  return z.every(Number.isFinite) ? { nx, ny, z } : null;
+}
+
+/** One reading near each side of the lot, so the estimate can compare them. */
+export function lotSpots(points) {
+  if (!points?.length) return [];
+  const xy = points.map((p) => toMerc([p.lon, p.lat]));
+  const { xmin, xmax, ymin, ymax } = bounds(xy);
+  const [cx, cy] = [(xmin + xmax) / 2, (ymin + ymax) / 2];
+  const used = new Set();
+  const out = [];
+  for (const [name, dx, dy] of [['North side', 0, 1], ['East side', 1, 0], ['South side', 0, -1], ['West side', -1, 0]]) {
+    const target = [cx + dx * (xmax - xmin) * 0.4, cy + dy * (ymax - ymin) * 0.4];
+    const far = (i) => Math.hypot(xy[i][0] - target[0], xy[i][1] - target[1]);
+    const best = xy.map((_, i) => i).filter((i) => !used.has(i)).sort((a, b) => far(a) - far(b))[0];
+    if (best === undefined) break;
+    used.add(best);
+    out.push({ name, x: xy[best][0], y: xy[best][1], z: points[best].z });
+  }
+  return out;
+}
+
 /** Grid of ~150 lidar samples inside the lot. Returns [{lon,lat,z}] (z in feet) or null. */
 export async function sampleElevation(ring, opts = {}) {
   const lons = ring.map((p) => p[0]);
@@ -269,20 +342,11 @@ export async function sampleElevation(ring, opts = {}) {
     }
   }
   if (pts.length < 12) return null;
-  const body = new URLSearchParams({
-    geometry: JSON.stringify({ points: pts, spatialReference: { wkid: 4326 } }),
-    geometryType: 'esriGeometryMultipoint',
-    returnFirstValueOnly: 'true',
-    f: 'json',
-  }).toString();
-  const j = await getJson(ELEV_URL, { ...opts, body, timeoutMs: Math.min(9000,opts.timeoutMs||9000) });
-  const samples = (j?.samples || [])
-    .map((s) => ({ id: s.locationId, z: s.value==null||s.value===''?NaN:Number(s.value) }))
-    .filter((s) => Number.isFinite(s.z) && s.z > -50 && s.z < 500 && pts[s.id]);
+  const samples = (await heights(pts, opts)).map((z, id) => ({ id, z })).filter((s) => Number.isFinite(s.z));
   if (samples.length < 12) return null;
   return {
     cell: { dlon: (x1 - x0) / N, dlat: (y1 - y0) / N },
-    points: samples.map((s) => ({ lon: pts[s.id][0], lat: pts[s.id][1], z: Math.round(s.z * 3.28084 * 100) / 100 })),
+    points: samples.map((s) => ({ lon: pts[s.id][0], lat: pts[s.id][1], z: s.z })),
   };
 }
 
@@ -309,9 +373,12 @@ export async function enrichAddress(address, city, opts = {}) {
   if(out.ambiguous)out.parcel=null;
   if (!out.parcel) return out;
   out.front = frontage(out.parcel.ring, out.geo);
-  out.frame = frameFor(out.parcel.ring);
-  const [aerial, elev] = await Promise.all([fetchAerial(out.frame, opts), sampleElevation(out.parcel.ring, opts)]);
+  out.frame = (opts.plan ? planFrame : frameFor)(out.parcel.ring);
+  const [aerial, elev, grid] = await Promise.all([
+    fetchAerial(out.frame, opts), sampleElevation(out.parcel.ring, opts), opts.plan ? sampleFrame(out.frame, opts) : null,
+  ]);
   out.aerial = aerial;
   out.elev = elev;
+  out.grid = grid;
   return out;
 }
