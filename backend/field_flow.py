@@ -33,14 +33,14 @@ def jpeg(data):
         return out.getvalue()
 
 class ProviderError(RuntimeError):
-    def __init__(self,status):
-        self.status=status
+    def __init__(self,status,body=''):
+        self.status=status; self.body=body
         super().__init__('provider '+str(status))
 
 async def http(method,url,**kw):
     def call():
         r=requests.request(method,url,timeout=kw.pop('timeout',35),allow_redirects=False,**kw)
-        if not 200<=r.status_code<300: raise ProviderError(r.status_code)
+        if not 200<=r.status_code<300: raise ProviderError(r.status_code,r.text[:200])
         return r.json()
     return await asyncio.to_thread(call)
 
@@ -85,7 +85,8 @@ class Flow:
         info['version']=j['_id']
         try:await crm('record',lead_id=j['lead'],info=info)
         except ProviderError as exc:
-            if exc.status!=404:raise
+            # Only the CRM's own answer counts: a 404 from a broken deploy must not end a live estimate.
+            if exc.status!=404 or 'Unknown lead' not in exc.body:raise
             # The lead was removed from the CRM, so its estimate has nowhere to go.
             await self.jobs.update_one({'_id':j['_id']},{'$set':{'step':'done','stop':True,'superseded':True},'$unset':{'dirty':'','notify_owner':''}})
             return

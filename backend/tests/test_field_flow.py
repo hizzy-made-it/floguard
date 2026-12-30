@@ -190,11 +190,15 @@ class Review(unittest.IsolatedAsyncioTestCase):
     flow.send.assert_not_awaited()
  async def test_removed_lead_ends_its_estimate(self):
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
-    with patch('field_flow.crm',side_effect=ProviderError(404)):await flow.sync(job|{'status':'Review required'})
-    change=flow.jobs.update_one.await_args.args[1]
-    self.assertTrue(change['$set']['superseded'])
-    self.assertEqual(change['$unset'],{'dirty':'','notify_owner':''})
-    with patch('field_flow.crm',side_effect=ProviderError(409)),self.assertRaises(ProviderError):await flow.sync(job|{'status':'Review required'})
+    draft=job|{'status':'Review required'}
+    with patch('field_flow.crm',side_effect=ProviderError(404,'{"error":"Unknown lead"}')) as crm:await flow.sync(draft)
+    self.assertEqual((crm.call_args.args,crm.call_args.kwargs['lead_id']),(('record',),job['lead']))
+    flow.jobs.update_one.assert_awaited_once_with({'_id':job['_id']},
+        {'$set':{'step':'done','stop':True,'superseded':True},'$unset':{'dirty':'','notify_owner':''}})
+    flow.jobs.update_one.reset_mock()
+    for error in [ProviderError(409),ProviderError(404,'The deployment could not be found')]:
+        with patch('field_flow.crm',side_effect=error),self.assertRaises(ProviderError):await flow.sync(draft)
+    flow.jobs.update_one.assert_not_awaited()
  async def test_redraw_picks_only_unsent_drafts_once(self):
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
     flow.jobs.update_many.return_value=SimpleNamespace(modified_count=0)
