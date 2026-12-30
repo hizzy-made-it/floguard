@@ -301,6 +301,7 @@ function finish(){
  setBusy(s, true);
  return queueSave(async function(){
   let saved=false;
+  const unsaved={}; // stage, status or do not call changes the server has not confirmed: they go with the ending
   try{
    const ctx=ctxOf(l); ctx.a=logOf(l, s).a;
    const p=dialed?{number:dialed.number}:FG.phone.best(l)||FG.phone.primary(l);
@@ -308,17 +309,17 @@ function finish(){
    if(e.dnc){
     const ok=await FG.confirm({title:'Mark as Do Not Call?', message:(number?number+' will':'This lead will')+' be blocked from calls and texts in the CRM for everyone.', confirmLabel:'Mark Do Not Call', danger:true});
     if(!ok) return;
-    if(number) await FG.phone.markDnc(l, number);
+    if(number) await FG.phone.markDnc(l, number, {unsaved:unsaved});
    }
    const move=e.stage&&(!e.from||e.from.indexOf(FG.stageOf(l))>=0)&&FG.stageOf(l)!==e.stage;
-   if(move && !(await FG.setStage(l, e.stage, {via:'coach', quiet:true})) && FG.stageOf(l)!==e.stage) return;
-   if(!e.stage && (e.outcome==='no_answer'||e.outcome==='left_vm')) await FG.outcome.applyEffects(l, e.outcome, number);
+   if(move && !(await FG.setStage(l, e.stage, {via:'coach', quiet:true, unsaved:unsaved})) && FG.stageOf(l)!==e.stage) return;
+   if(!e.stage && (e.outcome==='no_answer'||e.outcome==='left_vm')) await FG.outcome.applyEffects(l, e.outcome, number, {unsaved:unsaved});
    if(e.done) s.edits.done[e.done]=new Date().toISOString();
    if(e.undone) s.edits.done[e.undone]=undefined;
    s.dirty=false;
    let oldDate=false; // remembered, because the first try already clears it on this device
    const fields=function(from){
-    const f={coach_log:COACH.withEdits(from.coach_log, s.edits), next_action:e.next?{type:e.next.type, due_at:due, note:e.next.note+(note?'. '+note:'')}:null};
+    const f=Object.assign({}, unsaved, {coach_log:COACH.withEdits(from.coach_log, s.edits), next_action:e.next?{type:e.next.type, due_at:due, note:e.next.note+(note?'. '+note:'')}:null});
     // The old follow-up date shows again as soon as there is no next action, so it goes with this ending.
     if(from.next_follow_up_at) oldDate=true;
     if(oldDate) f.next_follow_up_at='';
