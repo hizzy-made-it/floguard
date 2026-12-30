@@ -110,3 +110,17 @@ test('every "what is in the way" answer except Nothing has words to say back', (
   for (const step of ['call', 'visit', 'close', 'check']) assert.ok(C.pushback(step, 'yard').length >= 3, step);
   assert.ok(!C.pushback('call', 'yard').some((p) => p.id === 'owners'));
 });
+
+test('every card but the last has a button to move on', () => {
+  for (const step of [...C.STEPS, 'check']) {
+    plain(C.cards(step, ctx())).slice(0, -1).forEach((card, i) => {
+      for (const canCall of [true, false]) for (const dialed of [true, false]) {
+        const b = C.nextButton(card, { first: i === 0, canCall, dialed });
+        assert.ok(b.label === 'Next' || b.label === 'Skip', step + '.' + card.id);
+        if (b.label === 'Skip') assert.ok(i === 0 && canCall && !dialed && !card.list, step + '.' + card.id);
+      }
+    });
+  }
+  const job = plain(C.cards('job', ctx()))[0];
+  assert.deepEqual({ ...C.nextButton(job, { first: true, canCall: true, dialed: false }) }, { label: 'Next', main: true });
+});
