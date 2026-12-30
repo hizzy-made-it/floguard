@@ -101,7 +101,7 @@
 .lc-day b{font-size:var(--fs-15);font-weight:620}
 .lc-day span{font-size:var(--fs-12);color:var(--text-2)}
 .lc-hours{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
-.lc-hour{min-height:48px;padding:0;border:1.5px solid var(--input-border);border-radius:var(--r-lg);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-14);font-weight:560;cursor:pointer}
+.lc-hour{min-height:48px;padding:0;text-align:center;border:1.5px solid var(--input-border);border-radius:var(--r-lg);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-14);font-weight:560;cursor:pointer}
 .lc-day.on,.lc-hour.on{background:var(--action);border-color:var(--action);color:var(--action-ink)}
 .lc-day.on span{color:var(--action-ink)}
 .lc-opt:focus-visible,.lc-end:focus-visible,.lc-day:focus-visible,.lc-hour:focus-visible{outline:2px solid var(--focus);outline-offset:2px}

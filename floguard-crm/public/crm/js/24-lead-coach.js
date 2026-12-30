@@ -145,7 +145,7 @@ function paintSteps(l, now){
 }
 const EYE={say:'Say this', ask:'Ask this', do:'Do this', end:'Wrap up'};
 function cardHtml(c, l, ctx){
- let out='<p class="lc-eye">'+EYE[c.say&&c.kind==='do'?'say':(c.kind==='ask'&&!c.say?'do':c.kind)]+'</p><h2>'+h(c.title)+'</h2>';
+ let out='<p class="lc-eye">'+h(S.end?S.end.label:EYE[c.say&&c.kind==='do'?'say':(c.kind==='ask'&&!c.say?'do':c.kind)])+'</p><h2>'+h(S.end?S.end.pick:c.title)+'</h2>';
  if(c.kind==='end') return out+(S.end?pickHtml(S.end, l, ctx):endsHtml());
  if(c.facts) out+=factsHtml(l);
  if(c.say) out+='<blockquote class="lc-say">'+h(c.say)+'</blockquote>';
@@ -219,11 +219,11 @@ function pickHtml(e, l, ctx){
   days.push('<button type="button" class="lc-day'+(k===cur?' on':'')+'" aria-pressed="'+(k===cur)+'" data-lc-day="'+k+'"><b>'+(far?(k/30)+' mo':k===0?'Today':d.toLocaleDateString('en-US',{weekday:'short'}))+'</b><span class="num">'+d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'</span></button>');
  });
  const clash=e.next.type==='visit'?clashOf(l, due):'';
- return '<p class="lc-tip">'+h(e.label)+'</p><h3>'+h(e.pick)+'</h3><div class="lc-days">'+days.join('')+'</div>'+
+ return '<div class="lc-days">'+days.join('')+'</div>'+
   '<div class="lc-hours">'+HOURS.map(function(x){ const on=due.getHours()===x&&due.getMinutes()===0; return '<button type="button" class="lc-hour num'+(on?' on':'')+'" aria-pressed="'+on+'" data-lc-hour="'+x+'">'+hourLabel(x)+'</button>'; }).join('')+'</div>'+
   '<label class="lc-ql" for="lcDue">Or pick another time</label><input id="lcDue" type="datetime-local" value="'+h(FG.toLocalInput(S.due))+'">'+
   (clash?'<div class="lc-miss">'+FG.icon('triangle-alert')+'<div><b>'+h(clash)+'</b></div></div>':'')+
-  '<label class="lc-ql" for="lcNote">Anything to remember?</label><input id="lcNote" type="text" autocomplete="off" value="'+h(S.note||'')+'" placeholder="Gate code, dog, best door">'+
+  '<label class="lc-ql" for="lcNote">Anything to remember?</label><input id="lcNote" type="text" autocomplete="off" value="'+h(S.note||'')+'" placeholder="Dog in the yard, use the side gate">'+
   (e.text?'<div class="lc-text"><p class="lc-eye">Send this text</p><blockquote class="lc-say">'+h(COACH.textFor(S.step, ctx))+'</blockquote><button type="button" class="btn" data-lc-act="text"'+(FG.phone.best(l)?'':' aria-disabled="true"')+'>'+FG.icon('message-square')+'Open in messages</button></div>':'');
 }
 /** Another visit within an hour of this time. */
@@ -236,7 +236,7 @@ function footHtml(card, cards, l){
  if(S.end) return '<button type="button" class="btn" data-lc="unend">Back</button><button type="button" class="btn p lc-go" data-lc="save">Save</button>';
  const back=S.i>0?'<button type="button" class="btn" data-lc="back">Back</button>':'';
  const push=COACH.pushback(S.step, ctxOf(l).variant).length&&cards[0].id!=='blocked'?'<button type="button" class="btn" data-lc="push">They push back</button>':'';
- if(S.i>=cards.length-1) return back+push;
+ if(S.i>=cards.length-1) return back;
  const waiting=card.acts&&card.acts[0]==='call'&&FG.phone.best(l)&&!S.dialed;
  return back+push+'<button type="button" class="btn'+(waiting?'':' p')+' lc-go" data-lc="next">'+(S.i===0&&waiting?'Skip':'Next')+'</button>';
 }
@@ -245,7 +245,7 @@ function resultHtml(l){
  const go=r.step!==next&&next!=='check';
  return '<div class="lc-done" role="status"><span class="lc-tick">'+FG.icon('check')+'</span><h2 id="lcTitle">'+h(r.label)+'</h2>'+
   (t?'<p>'+h('Next: '+(t.note||FG.TASK_LABEL[t.type])+', '+dueText(t.due_at)+'.')+'</p>':'<p>Nothing left to do here.</p>')+
-  '<p class="lc-tip">Saved to this lead. Nothing was sent to the customer.</p>'+
+  '<p class="lc-tip">Saved to this lead.'+(r.text?'':' Nothing was sent to the customer.')+'</p>'+
   '<div class="lc-acts"><button type="button" class="btn p" data-lc="close">Done</button>'+(go?'<button type="button" class="btn" data-lc-step="'+next+'">See '+h(COACH.STEP[next].title.toLowerCase())+'</button>':'')+'</div></div>';
 }
 
@@ -287,7 +287,7 @@ async function finish(){
   const sum=COACH.summary(step, ctx);
   const type=(step==='visit')?'visit':(e.outcome?'call':'note');
   FG.activity.log(l, {type:type, direction:type==='call'?'outbound':undefined, outcome:type==='call'?e.outcome:'', body:[COACH.STEP[step].title+': '+e.label, sum, note].filter(Boolean).join(' · '), meta:number&&type==='call'?{number:number}:{}});
-  S.dialed=null; S.end=null; S.note=''; S.result={step:step, label:e.label};
+  S.dialed=null; S.end=null; S.note=''; S.result={step:step, label:e.label, text:!!e.text};
   paint();
   panel.focus({preventScroll:true});
  } finally { if(S) S.busy=false; }

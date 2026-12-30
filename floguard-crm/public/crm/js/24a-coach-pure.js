@@ -73,7 +73,7 @@ var COACH = (function () {
     var a = ctx.a || {}, bits = [];
     if (a.stand && a.stand !== 'Not sure') bits.push('water stands for ' + lower(a.stand) + ' after a hard rain');
     var r = (Array.isArray(a.reached) ? a.reached : []).filter(function (x) { return x !== 'Yard only'; });
-    if (r.length) bits.push('it gets to ' + list(r));
+    if (r.length) bits.push((bits.length ? 'it' : 'the water') + ' gets to ' + list(r));
     if (!bits.length && Array.isArray(a.where) && a.where.length) bits.push('water sits in ' + list(a.where));
     if (!bits.length) return '';
     return 'You told me ' + bits.join(' and ') + '.';
@@ -192,7 +192,7 @@ var COACH = (function () {
   var ENDS = {
     call: [
       { id: 'booked', label: 'They booked a visit', main: true, stage: 'assessment_booked', outcome: 'booked', next: { type: 'visit', days: 1, hour: 10, note: 'Free yard visit' }, pick: 'When is the visit?', undone: 'visit' },
-      { id: 'later', label: 'Call me later', stage: 'contacted', from: ['new'], outcome: 'talked', next: { type: 'call', days: 1, hour: 10, note: 'They asked for a call back' }, pick: 'When should you call?' },
+      { id: 'later', label: 'They want a call later', stage: 'contacted', from: ['new'], outcome: 'talked', next: { type: 'call', days: 1, hour: 10, note: 'They asked for a call back' }, pick: 'When should you call?' },
       { id: 'no_answer', label: 'No answer', outcome: 'no_answer', next: { type: 'call', days: 1, hour: 16, note: 'Try again, no answer last time' }, pick: 'When will you try again?', text: true },
       { id: 'left_vm', label: 'Left a voicemail', outcome: 'left_vm', next: { type: 'call', days: 2, hour: 16, note: 'Call back after voicemail' }, pick: 'When will you try again?', text: true },
       { id: 'not_now', label: 'Not right now', stage: 'nurture', outcome: 'talked', next: { type: 'call', days: 60, hour: 10, note: 'Check back in' }, pick: 'When should you check back?' },
