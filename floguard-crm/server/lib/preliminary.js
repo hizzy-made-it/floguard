@@ -86,7 +86,7 @@ export async function handlePreliminary(req,res,b){
     const saved=await saveForm(b.contact,b.message_id,undefined,true);
     return json(res,200,saved);
    }
-   if(b.op==='check'){const r=await openai('models/'+model);return json(res,200,{model:r.id||r.error,layout:'branded-2'});}
+   if(b.op==='check'){const r=await openai('models/'+model);return json(res,200,{model:r.id||r.error,layout:'branded-3'});}
    if(b.op==='map') return json(res,200,await map(b));
    if(b.op==='start') return json(res,200,await analyze(b));
    if(b.op==='poll'&&/^resp_[a-zA-Z0-9_-]+$/.test(b.id)){
