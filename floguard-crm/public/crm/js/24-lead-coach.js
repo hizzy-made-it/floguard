@@ -489,4 +489,6 @@ document.addEventListener('fg:tasks', function(){ C.paintPanel(); });
  })();
 })();
 C.paintPanel();
+// The list may have been drawn before this file loaded, with its phone cards still empty.
+try{ render(); }catch(e){ console.error(e); }
 })();
