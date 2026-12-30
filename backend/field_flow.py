@@ -10,7 +10,7 @@ from lead_pages import DEFAULT_URL, FIELDS
 log=logging.getLogger('fieldflow')
 ROOT='https://api-production-7170c0a5.up.railway.app/api/flow'
 DAY=86400
-LAYOUT='branded-1'
+LAYOUT='branded-2'
 def key(s): return hashlib.sha256(s.encode()).hexdigest()
 def encode(data): return base64.b64encode(data).decode()
 def secret(): return os.getenv('LEAD_FORWARD_SECRET','').strip()
@@ -33,14 +33,14 @@ def jpeg(data):
         return out.getvalue()
 
 class ProviderError(RuntimeError):
-    def __init__(self,status):
-        self.status=status
+    def __init__(self,status,body=''):
+        self.status=status; self.body=body
         super().__init__('provider '+str(status))
 
 async def http(method,url,**kw):
     def call():
         r=requests.request(method,url,timeout=kw.pop('timeout',35),allow_redirects=False,**kw)
-        if not 200<=r.status_code<300: raise ProviderError(r.status_code)
+        if not 200<=r.status_code<300: raise ProviderError(r.status_code,r.text[:200])
         return r.json()
     return await asyncio.to_thread(call)
 
@@ -83,14 +83,20 @@ class Flow:
     async def sync(self,j):
         info={k:j[k] for k in ['status','date','total','flags','delivered','opened','accepted','booking','rate_version','sent','tracking','approval_mode','map_source','map_reason'] if k in j}
         info['version']=j['_id']
-        await crm('record',lead_id=j['lead'],info=info)
+        try:await crm('record',lead_id=j['lead'],info=info)
+        except ProviderError as exc:
+            # Only the CRM's own answer counts: a 404 from a broken deploy must not end a live estimate.
+            if exc.status!=404 or 'Unknown lead' not in exc.body:raise
+            # The lead was removed from the CRM, so its estimate has nowhere to go.
+            await self.jobs.update_one({'_id':j['_id']},{'$set':{'step':'done','stop':True,'superseded':True},'$unset':{'dirty':'','notify_owner':''}})
+            return
         await self.jobs.update_one({'_id':j['_id'],'status':j['status']},{'$unset':{'dirty':''}})
 
     async def redraw_drafts(self):
-        """Give unsent drafts that wait for review the current design. Each is tried once, stays in review and emails no customer."""
+        """Give unsent drafts that wait for review the current design. Each is tried once per design, stays in review and emails no customer."""
         result=await self.jobs.update_many({'step':'review','pdf':{'$exists':True},'layout':{'$ne':LAYOUT},'mail':{'$exists':False},
-            'stop':{'$ne':True},'superseded':{'$ne':True},'redraw':{'$ne':True},'created':{'$gte':now()-30*DAY}},
-            {'$set':{'step':'prepare','redraw':True,'due':now(),'retry':0,'map_attempt':0,'status':'Updating PDF design','dirty':True},
+            'stop':{'$ne':True},'superseded':{'$ne':True},'redraw':{'$ne':LAYOUT},'created':{'$gte':now()-30*DAY}},
+            {'$set':{'step':'prepare','redraw':LAYOUT,'due':now(),'retry':0,'map_attempt':0,'status':'Updating PDF design','dirty':True},
              '$unset':{'response':'','hf_url':'','hf_started':''}})
         if result.modified_count:log.info('FG_REDRAW drafts=%s',result.modified_count)
 

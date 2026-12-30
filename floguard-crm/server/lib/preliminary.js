@@ -56,7 +56,7 @@ async function analyze(b){
  return r.error?{error:r.error}:{id:r.id};
 }
 export async function map(b,opts={}){
- const m=await enrichAddress(b.address,b.city,{timeoutMs:5500,plan:true,...opts});
+ const m=await enrichAddress(b.address,b.city,{timeoutMs:5500,heightsMs:13000,plan:true,...opts});
  if(!m.parcel) return {verified:false,reason:m.ambiguous?'multiple parcels or units':m.geo?'parcel unavailable':'no unique street match'};
  const a=m.aerial, box=a?.extent||m.frame;
  const place=(x,y)=>[(x-box.xmin)/(box.xmax-box.xmin),(y-box.ymin)/(box.ymax-box.ymin)];
@@ -86,7 +86,7 @@ export async function handlePreliminary(req,res,b){
     const saved=await saveForm(b.contact,b.message_id,undefined,true);
     return json(res,200,saved);
    }
-   if(b.op==='check'){const r=await openai('models/'+model);return json(res,200,{model:r.id||r.error,layout:'branded-1'});}
+   if(b.op==='check'){const r=await openai('models/'+model);return json(res,200,{model:r.id||r.error,layout:'branded-2'});}
    if(b.op==='map') return json(res,200,await map(b));
    if(b.op==='start') return json(res,200,await analyze(b));
    if(b.op==='poll'&&/^resp_[a-zA-Z0-9_-]+$/.test(b.id)){
