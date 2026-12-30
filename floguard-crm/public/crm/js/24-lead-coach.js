@@ -447,7 +447,7 @@ C.paintPanel=function(){
  FG.tasks.due().forEach(function(t){ add(t.lead); });
  ['new','assessment_booked','estimate_sent','contacted'].forEach(function(s){ state.forEach(function(l){ if(pick.length<5&&FG.stageOf(l)===s) add(l); }); });
  box.innerHTML='<h2>Who are you working with?</h2>'+(pick.length?'<ul>'+pick.map(function(l){ const i=C.stepInfo(l), n=nextLine(l); return '<li><button type="button" data-coach-lead="'+h(String(l.id))+'"><span class="cl-main"><b>'+h(l.name||'(no name)')+'</b><span>'+h(n.text)+'</span></span><span class="cl-step">'+h(i.title)+'</span></button></li>'; }).join('')+'</ul>':'<p class="hint">Add a lead with a phone number and it shows up here.</p>')+
-  '<button type="button" class="btn btn--sm ghost" data-coach-all>Pick another lead</button>';
+  '<button type="button" class="btn btn--sm" data-coach-all>Pick another lead</button>';
 };
 document.getElementById('coachLeads')?.addEventListener('click', function(e){
  const b=e.target.closest('[data-coach-lead]'); if(b){ const l=FG.leadById(b.dataset.coachLead); if(l) C.open(l); return; }
@@ -463,7 +463,11 @@ function filterCount(){
  if(view==='Maintenance'&&document.getElementById('dueThisMonth')?.checked) n++;
  return n;
 }
-fb&&fb.addEventListener('click', function(){ const on=leadsPanel.classList.toggle('show-filters'); fb.setAttribute('aria-expanded', on); });
+fb&&fb.addEventListener('click', function(){
+ const y=fb.getBoundingClientRect().top, on=leadsPanel.classList.toggle('show-filters');
+ fb.setAttribute('aria-expanded', on);
+ window.scrollBy({top:fb.getBoundingClientRect().top-y, behavior:'instant'}); // the button stays under the thumb
+});
 /** Called at the end of render() in 06-leads.js. */
 C.afterRender=function(){
  if(fb){ const n=filterCount(); fb.querySelector('.mf-n').textContent=n?String(n):''; fb.classList.toggle('has', n>0); fb.setAttribute('aria-label', 'Filters'+(n?', '+n+' on':'')); }

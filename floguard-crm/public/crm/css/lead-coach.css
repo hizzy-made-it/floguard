@@ -179,6 +179,7 @@
  #mobFilters .mf-n:empty{display:none}
  #mobFilters .mf-n{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:var(--r-pill);background:var(--action);color:var(--action-ink);font-size:var(--fs-12)}
  #mobFilters.has{border-color:var(--action)}
+ #mobFilters[aria-expanded="true"]{background:var(--surface-hover)}
  #p-leads #stats .st-more{display:none}
  /* one card per lead: who, what's next, call, coach */
  .leads-table tbody tr[data-id]{display:block;padding:14px 16px 16px}
