@@ -188,10 +188,10 @@ function actsHtml(c, l){
  return '<div class="lc-acts">'+c.acts.map(function(a){
   if(a==='call'||a==='text'){
    const off=!p, ic=a==='call'?'phone':'message-square', label=a==='call'?(S.dialed&&S.dialed.kind==='call'?'Call again':'Call'):'Text';
-   return '<button type="button" class="btn'+(a==='call'&&!off&&c.acts[0]==='call'?' p':'')+'" data-lc-act="'+a+'"'+(off?' aria-disabled="true"':'')+'>'+FG.icon(ic)+(off&&a==='call'?(any?'Can\'t call':'No phone yet'):label)+'</button>';
+   return '<button type="button" class="btn'+(a==='call'&&!off&&c.acts[0]==='call'&&!c.list?' p':'')+'" data-lc-act="'+a+'"'+(off?' aria-disabled="true"':'')+'>'+FG.icon(ic)+(off&&a==='call'?(any?'Can\'t call':'No phone yet'):label)+'</button>';
   }
-  if(a==='maps') return '<button type="button" class="btn p" data-lc-act="maps">'+FG.icon('map')+'Directions</button>';
-  if(a==='estimates') return '<button type="button" class="btn'+(c.id==='write'?' p':'')+'" data-lc-act="estimates">'+FG.icon('folder-open')+'See estimates</button>';
+  if(a==='maps') return '<button type="button" class="btn" data-lc-act="maps">'+FG.icon('map')+'Directions</button>';
+  if(a==='estimates') return '<button type="button" class="btn" data-lc-act="estimates">'+FG.icon('folder-open')+'See estimates</button>';
   return '';
  }).join('')+'</div>';
 }
