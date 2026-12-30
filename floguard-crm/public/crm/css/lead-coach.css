@@ -192,6 +192,8 @@
  #p-leads:is(.show-filters,:has(.row-sel:checked)) .leads-table tbody tr[data-id]>td.cell-sel{display:block;grid-column:1;grid-row:1;padding:0}
  #p-leads:is(.show-filters,:has(.row-sel:checked)) .leads-table tbody tr[data-id]>td.cell-mob{grid-column:2;grid-row:1}
  .leads-table td.cell-sel input.row-sel{width:24px;height:24px;margin:8px 0}
+ #p-leads .leads-table tbody tr[data-id]>td{background:none;box-shadow:none}
+ #p-leads .leads-table tbody tr[data-id].is-sel{border-color:var(--action);box-shadow:0 0 0 1px var(--action)}
  .mb-top{display:flex;align-items:flex-start;gap:12px}
  .mb-top .stage-chip{flex:none;margin-top:2px}
  .mb-open{flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
