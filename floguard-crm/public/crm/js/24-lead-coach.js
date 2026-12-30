@@ -14,6 +14,7 @@ const h=FG.h;
 const C=FG.coach={};
 const LS_RESUME='fg_coach_resume_v1';
 const PHONE=window.matchMedia('(max-width:820px)');
+let paused=null; // where they were when they stepped out to the estimate or the AI chat
 let S=null; // {id, step, i, dir, end, dialed, dirty, saveT, prev, result}
 
 /* ---------------- lead helpers ---------------- */
@@ -70,7 +71,7 @@ async function flush(){
  if(l) await FG.sync.patch(l, {coach_log:logOf(l)});
 }
 function remember(){
- try{ if(S) sessionStorage.setItem(LS_RESUME, JSON.stringify({id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now()})); else sessionStorage.removeItem(LS_RESUME); }catch(e){}
+ try{ if(S&&!S.result) sessionStorage.setItem(LS_RESUME, JSON.stringify({id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now()})); else sessionStorage.removeItem(LS_RESUME); }catch(e){}
 }
 
 /* ---------------- shell ---------------- */
@@ -91,6 +92,8 @@ C.isOpen=function(){ return !!S; };
 C.open=function(l, opts){
  opts=opts||{};
  l=l&&FG.leadById(l.id); if(!l) return;
+ if(!opts.step && paused && paused.id===l.id && Date.now()-paused.at<45*60000) opts=paused;
+ paused=null;
  const step=opts.step||C.stepOf(l);
  S={id:l.id, step:step, i:opts.i||0, dir:1, end:null, dialed:opts.dialed||null, dirty:false, prev:document.activeElement, result:null};
  root.hidden=false;
@@ -99,7 +102,9 @@ C.open=function(l, opts){
  paint();
  setTimeout(function(){ panel.focus({preventScroll:true}); }, 0);
 };
-C.close=async function(){
+/** Step out without ending the call: opening the coach again on this lead picks up here. */
+function pause(){ if(!S) return; paused={id:S.id, step:S.step, i:S.i, dialed:S.dialed, at:Date.now()}; S.dialed=null; C.close(); }
+C.close=function(){
  if(!S) return;
  const l=lead(), dialed=S.dialed, prev=S.prev;
  flush();
@@ -150,9 +155,9 @@ function cardHtml(c, l, ctx){
  if(c.facts) out+=factsHtml(l);
  if(c.say) out+='<blockquote class="lc-say">'+h(c.say)+'</blockquote>';
  if(c.body) out+='<p class="lc-tip">'+h(c.body)+'</p>';
- if(c.recap) out+=recapHtml(ctx.a);
- if(c.missing) out+=missingHtml(c.missing, ctx.a);
  if(c.acts) out+=actsHtml(c, l);
+ if(c.missing) out+=missingHtml(c.missing, ctx.a);
+ if(c.recap) out+=recapHtml(ctx.a);
  if(c.list) out+=ticksHtml(c, l);
  (c.ask||[]).forEach(function(id, i){ out+=askHtml(id, ctx.a[id], c.ask.length>1||c.askTitle?(c.askTitle&&i===c.ask.length-1?c.askTitle:COACH.Q[id].short):''); });
  if(c.answers){ const p=COACH.forStopper(ctx.a.stopper); if(p) out+='<div class="lc-answer"><p class="lc-eye">Say this back</p><blockquote class="lc-say">'+h(p.a)+'</blockquote></div>'; }
@@ -186,7 +191,7 @@ function actsHtml(c, l){
    return '<button type="button" class="btn'+(a==='call'&&!off&&c.acts[0]==='call'?' p':'')+'" data-lc-act="'+a+'"'+(off?' aria-disabled="true"':'')+'>'+FG.icon(ic)+(off&&a==='call'?(any?'Can\'t call':'No phone yet'):label)+'</button>';
   }
   if(a==='maps') return '<button type="button" class="btn p" data-lc-act="maps">'+FG.icon('map')+'Directions</button>';
-  if(a==='estimates') return '<button type="button" class="btn'+(c.acts[0]==='estimates'?' p':'')+'" data-lc-act="estimates">'+FG.icon('folder-open')+'Open their estimates</button>';
+  if(a==='estimates') return '<button type="button" class="btn'+(c.acts[0]==='estimates'?' p':'')+'" data-lc-act="estimates">'+FG.icon('folder-open')+'See estimates</button>';
   return '';
  }).join('')+'</div>';
 }
@@ -307,7 +312,7 @@ C.askAi=function(l){
  if(!l) return;
  const ctx=ctxOf(l), step=COACH.STEP[C.stepOf(l)], cat=categoryKey(activeCause(l));
  const known=COACH.known(ctx.a).map(function(r){ return r.label+': '+r.value; }).join('; ');
- if(S){ S.dialed=null; C.close(); }
+ pause();
  if(typeof closeProfile==='function') closeProfile();
  goTab('coach');
  lastCoachCategory=cat; lastCoachLeadId=l.id;
@@ -384,7 +389,7 @@ document.addEventListener('keydown', function(e){
 }, true);
 async function doAct(a, l){
  if(a==='maps'){ launchUri('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(l.address?[l.address,l.city].filter(Boolean).join(', '):(l.name||'')+' '+(l.city||'')+' FL')); return; }
- if(a==='estimates'){ const id=l.id; await flush(); S.dialed=null; C.close(); openProfile(id); setTimeout(function(){ document.getElementById('pfEstimateFiles')?.scrollIntoView({block:'start'}); }, 60); return; }
+ if(a==='estimates'){ const id=l.id; await flush(); pause(); openProfile(id); setTimeout(function(){ document.getElementById('pfEstimateFiles')?.scrollIntoView({block:'start'}); }, 60); return; }
  const p=FG.phone.best(l);
  if(!p){ const any=FG.phone.list(l)[0]; if(any) FG.dial.explainBlocked(l, any, a); else FG.toast('Add a phone number to this lead first.', {kind:'err'}); return; }
  const ok=await FG.dial.start(l, p.number, a, {quiet:true, text:COACH.textFor(S.step, ctxOf(l))});

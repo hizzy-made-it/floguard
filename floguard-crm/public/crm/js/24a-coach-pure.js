@@ -62,8 +62,10 @@ var COACH = (function () {
     return Array.isArray(v) ? v.indexOf(value) >= 0 : v === value;
   }
   function lower(s) { return s ? s.charAt(0).toLowerCase() + s.slice(1) : ''; }
+  /** The buttons are short; out loud they need to be whole phrases. */
+  var SPOKEN = { 'Lanai or patio': 'the patio', 'Patio or lanai': 'the patio', 'Inside': 'inside the house', 'Against the house': 'the side of the house' };
   function list(v) {
-    v = v.map(lower);
+    v = v.map(function (x) { return SPOKEN[x] || (/^the /i.test(x) ? lower(x) : 'the ' + lower(x)); });
     if (v.length < 2) return v.join('');
     return v.slice(0, -1).join(', ') + ' and ' + v[v.length - 1];
   }
@@ -73,8 +75,8 @@ var COACH = (function () {
     var a = ctx.a || {}, bits = [];
     if (a.stand && a.stand !== 'Not sure') bits.push('water stands for ' + lower(a.stand) + ' after a hard rain');
     var r = (Array.isArray(a.reached) ? a.reached : []).filter(function (x) { return x !== 'Yard only'; });
-    if (r.length) bits.push((bits.length ? 'it' : 'the water') + ' gets to ' + list(r));
-    if (!bits.length && Array.isArray(a.where) && a.where.length) bits.push('water sits in ' + list(a.where));
+    if (r.length) bits.push((bits.length ? 'it' : 'the water') + ' reaches ' + list(r));
+    if (!bits.length && Array.isArray(a.where) && a.where.length) bits.push('water sits around ' + list(a.where));
     if (!bits.length) return '';
     return 'You told me ' + bits.join(' and ') + '.';
   }
@@ -147,7 +149,7 @@ var COACH = (function () {
   function closeCards(ctx) {
     var r = recap(ctx);
     return [
-      { id: 'ready', kind: 'do', title: 'Before you call', facts: true, recap: true, acts: ['call', 'text'], body: 'Have the estimate open. Call when they can look at it with you.' },
+      { id: 'ready', kind: 'do', title: 'Before you call', facts: true, recap: true, acts: ['call', 'estimates'], body: 'Have the estimate open. Call when they can look at it with you.' },
       { id: 'open', kind: 'say', title: 'Start with the problem', say: hello(ctx) + ' Do you have a few minutes to go through the estimate?' + (r ? ' ' + r : ''), body: 'Say it the way they told you. It reminds them why they called.' },
       { id: 'walk', kind: 'say', title: 'Walk through the plan', say: 'Here\'s what we\'d do, where the water goes, and what it costs.', body: 'Say the price once. Then stop talking and let them think.' },
       { id: 'stop', kind: 'ask', title: 'Find what\'s in the way', say: 'What would you need to see to go ahead?', ask: ['stopper'], answers: true },
