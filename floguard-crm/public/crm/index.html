@@ -10,8 +10,156 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="FloGuard">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>FLOGUARD SALES REV</title>
+<meta name="robots" content="noindex"><title>DEMO FLOGUARD SALES REV</title>
 <link rel="preload" href="fonts/InterVariable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+/* DEMO ONLY: made-up leads, fake API. Nothing here reaches the live CRM. */
+(function(){
+const USER = { id: 'u_smoke', username: 'smoke', role: 'admin', tokens_used: 12500, tokens_limit: 50000, locked: false };
+
+const day = 86400000;
+const iso = (ms) => new Date(ms).toISOString();
+function todayAt(h, m = 0, offsetDays = 0) { const d = new Date(); d.setHours(h, m, 0, 0); d.setDate(d.getDate() + offsetDays); return d.toISOString(); }
+
+/** Leads covering every phone state the UI must handle. */
+function f1Leads() {
+  const now = Date.now();
+  return [
+    { id: 1, name: 'Marisol Vega', city: 'Port Orange', address: '412 Heron Bay Dr, Port Orange, FL 32127', zip: '32127', industry: 'Homeowner', list: 'FrenchDrain', lists: ['FrenchDrain', 'YardDrainage'], list_status: { FrenchDrain: 'Interested', YardDrainage: 'New' }, status: 'Interested', phone: '(386) 555-0142', email: 'mvega@example.org', notes: 'Standing water by slab 3 days after storms.', amount: 8400, source: 'fsi-map', parcel_id: '6303-01-00-0420',
+      phones: [{ number: '(386) 555-0142', line_type: 'mobile', dnc: false, litigator: false, source: 'batchdata', confidence: 0.85, name_match: 'match', found_at: iso(now - 3 * day) }],
+      phone_dnc: false, phone_line_type: 'mobile', phone_source: 'batchdata', phone_confidence: 0.85, enriched_at: iso(now - 3 * day), stage_changed_at: iso(now - 4 * day) },
+    { id: 2, name: 'Coastal Property Pros', city: 'Daytona Beach', address: '220 Beach St, Daytona Beach, FL 32114', zip: '32114', industry: 'Property management company', list: 'PropertyMgmt', lists: ['PropertyMgmt'], list_status: { PropertyMgmt: 'Quoted' }, status: 'Quoted', phone: '(386) 555-0199', contact: 'Dana', notes: '40 doors, wet-season complaints.', amount: 15000,
+      phones: [{ number: '(386) 555-0199', line_type: 'landline', dnc: null, litigator: null, source: 'web', confidence: 0.4 }], phone_line_type: 'landline', phone_source: 'web', phone_confidence: 0.4, stage_changed_at: iso(now - 9 * day) },
+    { id: 3, name: 'Robert Lindqvist', city: 'Ormond Beach', address: '17 Tomoka Oaks Blvd, Ormond Beach, FL 32174', zip: '32174', industry: 'Homeowner', list: 'SumpPump', lists: ['SumpPump'], list_status: { SumpPump: 'Called - no answer' }, status: 'Called - no answer', phone: '(386) 555-0123',
+      phones: [{ number: '(386) 555-0123', line_type: 'landline', dnc: true, litigator: false, source: 'batchdata', confidence: 0.7 }], phone_dnc: true, phone_line_type: 'landline', phone_source: 'batchdata',
+      next_action: { type: 'call', due_at: todayAt(9, 0, -1), note: 'Second attempt' } },
+    { id: 4, name: 'Halifax Crawlspace Co', city: 'New Smyrna Beach', address: '', industry: 'Crawl space repair', list: 'SumpPump', lists: ['SumpPump', 'Maintenance'], list_status: { SumpPump: 'Callback', Maintenance: 'New' }, status: 'Callback', phone: '(386) 555-0110', email: 'office@halifaxcrawl.example',
+      phones: [{ number: '(386) 555-0110', line_type: 'voip', dnc: false, litigator: true, source: 'trestle', confidence: 0.6 }], phone_dnc: false, phone_line_type: 'voip',
+      maintenance_frequency: 'quarterly', maintenance_next_due: new Date().toISOString().slice(0, 10) },
+    { id: 5, name: 'Priya Natarajan', city: 'DeLand', address: '905 N Woodland Blvd, DeLand, FL 32720', zip: '32720', industry: 'Homeowner', list: 'YardDrainage', lists: ['YardDrainage'], list_status: { YardDrainage: 'Contract signed' }, status: 'Contract signed', phone: '(386) 555-0177', email: 'priya.n@example.org', notes: 'Lanai floods; channel drain + regrade.', amount: 5200, stage_changed_at: iso(now - 2 * day) },
+    { id: 6, name: 'Gerald Okafor', city: 'Port Orange', address: '33 Spruce Creek Rd, Port Orange, FL 32127', zip: '32127', industry: 'Homeowner', list: 'FrenchDrain', lists: ['FrenchDrain'], list_status: { FrenchDrain: 'New' }, status: 'New', phone: '', email: '' },
+    { id: 7, name: 'Dana Whitfield', city: 'South Daytona', address: '1810 Reed Canal Rd, South Daytona, FL 32119', zip: '32119', industry: 'Homeowner', list: 'FrenchDrain', lists: ['FrenchDrain'], list_status: { FrenchDrain: 'Interested' }, status: 'Interested', stage: 'assessment_booked', phone: '(386) 555-0163', amount: 9800,
+      phones: [{ number: '(386) 555-0163', line_type: 'mobile', dnc: false, litigator: false, source: 'batchdata', confidence: 0.8, name_match: 'match' }], phone_dnc: false, phone_line_type: 'mobile',
+      next_action: { type: 'visit', due_at: todayAt(16, 30), note: 'Site assessment, side yard' }, stage_changed_at: iso(now - 1 * day) },
+    { id: 8, name: 'Luis Ortega', city: 'DeLand', address: '44 W Minnesota Ave, DeLand, FL 32720', zip: '32720', industry: 'Homeowner', list: 'YardDrainage', lists: ['YardDrainage'], list_status: { YardDrainage: 'New' }, status: 'New', phone: '(386) 555-0188',
+      phones: [{ number: '(386) 555-0188', line_type: 'voip', dnc: null, litigator: null, source: 'search', confidence: 0.2 }, { number: '(386) 555-0191', line_type: 'mobile', dnc: null, litigator: false, source: 'trestle', confidence: 0.75, name_match: 'partial' }],
+      phone_line_type: 'voip', phone_source: 'search', phone_confidence: 0.2, suggested_phone: '(386) 555-0191' },
+  ];
+}
+
+const STATUS_STAGE = { new: 'new', 'called - no answer': 'contacted', callback: 'contacted', interested: 'contacted', quoted: 'estimate_sent', 'deposit collected': 'won', 'contract signed': 'won', 'not interested': 'lost', 'do not contact': 'lost', archived: 'nurture' };
+function stageOf(l) { return l.stage || STATUS_STAGE[String(l.status || 'new').toLowerCase()] || 'new'; }
+
+class FakeLeadsServer {
+  constructor(leads, { mode = 'server' } = {}) {
+    this.mode = mode;
+    this.calls = [];
+    this.clock = Date.now() - 60000;
+    this.rows = leads.map((l, i) => {
+      const r = JSON.parse(JSON.stringify(l));
+      r.uuid = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
+      r.stage = stageOf(r);
+      r.created_at = this.tick();
+      r.updated_at = this.tick();
+      if (r.next_action) r.next_action.task_id = `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
+      r.activity = [];
+      return r;
+    });
+    this.outcomes = [];
+  }
+  tick() { this.clock += 1000; return new Date(this.clock).toISOString(); }
+  find(ref) { return this.rows.find((r) => r.uuid === ref || String(r.id) === String(ref)); }
+  pub(r) { const { activity, ...rest } = r; return JSON.parse(JSON.stringify(rest)); }
+  addActivity(r, a) { const row = { id: 'a' + Math.random().toString(36).slice(2, 9), lead_id: r.uuid, at: a.at || new Date().toISOString(), actor: a.actor || 'smoke', type: a.type, direction: a.direction || null, outcome: a.outcome || null, body: a.body || '', meta: a.meta || {} }; r.activity.push(row); return row; }
+  /** Simulate an edit from another device: bump updated_at (and optionally change fields). */
+  touch(ref, fields = {}) { const r = this.find(ref); Object.assign(r, fields); r.updated_at = this.tick(); return r; }
+  handle(body) {
+    const a = body.action;
+    this.calls.push({ action: a, body });
+    const NEW = ['patch', 'get', 'delete', 'activity_add', 'activity_list', 'task_add', 'task_done', 'tasks_due', 'funnel'];
+    if (this.mode === 'local' && (NEW.includes(a) || (a === 'list' && (body.since || body.cursor || body.limit)))) {
+      return [501, { error: 'postgres_backend_required', detail: 'Set ACADEMY_DATA_BACKEND=postgres' }];
+    }
+    if (a === 'list') {
+      let rows = this.rows;
+      if (this.mode === 'local') return [200, { ok: true, leads: rows.filter((r) => !r.deleted_at).map((r) => { const p = this.pub(r); delete p.uuid; delete p.updated_at; return p; }) }];
+      if (body.since) rows = rows.filter((r) => r.updated_at > body.since);
+      else rows = rows.filter((r) => !r.deleted_at);
+      return [200, { ok: true, leads: rows.map((r) => this.pub(r)), count: rows.length, updated_at: this.clock, next_cursor: null, has_more: false }];
+    }
+    if (a === 'push' || a === 'bulk_upsert') return [200, { ok: true, count: this.rows.length, added: 0, merged: (body.leads || []).length, updated: 0 }];
+    if (a === 'prune_placeholders') return [200, { ok: true, removed: 0, remaining: this.rows.length }];
+    if (a === 'patch') {
+      const r = this.find(body.lead_id);
+      if (!r) return [404, { error: 'not_found' }];
+      if (body.updated_at && body.updated_at !== r.updated_at) return [409, { error: 'conflict', detail: 'stale', lead: this.pub(r) }];
+      const p = body.patch || {};
+      if (p.phone_dnc === false && r.phone_dnc === true && !body.confirm_dnc_clear) return [400, { error: 'dnc_clear_requires_confirmation' }];
+      const from = r.stage;
+      for (const [k, v] of Object.entries(p)) {
+        if (['id', 'uuid', 'created_at', 'updated_at', 'deleted_at'].includes(k)) continue;
+        if (v === null || v === '') delete r[k]; else r[k] = v;
+      }
+      if (p.next_action) r.next_action = { ...p.next_action, task_id: 't' + Math.random().toString(36).slice(2, 9) };
+      if ('stage' in p && p.stage !== from) this.addActivity(r, { type: 'stage_change', body: `Stage: ${from} -> ${p.stage}`, meta: { from, to: p.stage, via: 'patch' } });
+      r.updated_at = this.tick();
+      return [200, { ok: true, lead: this.pub(r) }];
+    }
+    if (a === 'get') { const r = this.find(body.lead_id); return r ? [200, { ok: true, lead: this.pub(r), activity: r.activity.slice().reverse(), tasks: [] }] : [404, { error: 'not_found' }]; }
+    if (a === 'delete') { const r = this.find(body.lead_id); if (!r) return [404, { error: 'not_found' }]; r.deleted_at = new Date().toISOString(); r.updated_at = this.tick(); return [200, { ok: true, id: r.uuid, deleted_at: r.deleted_at, updated_at: r.updated_at }]; }
+    if (a === 'activity_add') { const r = this.find(body.lead_id); if (!r) return [404, { error: 'not_found' }]; return [200, { ok: true, activity: this.addActivity(r, body) }]; }
+    if (a === 'activity_list') { const r = this.find(body.lead_id); if (!r) return [404, { error: 'not_found' }]; return [200, { ok: true, activity: r.activity.slice().reverse(), count: r.activity.length }]; }
+    if (a === 'tasks_due') {
+      const end = new Date(); end.setHours(23, 59, 59, 999);
+      const tasks = this.rows.filter((r) => !r.deleted_at && r.next_action && new Date(r.next_action.due_at) <= end).map((r) => ({
+        id: r.next_action.task_id, lead_id: r.uuid, type: r.next_action.type, due_at: r.next_action.due_at, note: r.next_action.note || '', is_next_action: true,
+        bucket: new Date(r.next_action.due_at) < new Date() ? 'overdue' : 'today', lead_name: r.name, lead_phone: r.phone, lead_stage: r.stage, lead_phone_dnc: r.phone_dnc === true,
+      }));
+      return [200, { ok: true, tasks, counts: { overdue: tasks.filter((t) => t.bucket === 'overdue').length, today: tasks.filter((t) => t.bucket === 'today').length, total: tasks.length }, as_of: new Date().toISOString() }];
+    }
+    if (a === 'task_done') {
+      const r = this.rows.find((x) => x.next_action && x.next_action.task_id === body.task_id);
+      if (!r) return [404, { error: 'not_found' }];
+      const task = { id: body.task_id, done_at: new Date().toISOString() };
+      delete r.next_action; r.updated_at = this.tick();
+      this.addActivity(r, { type: 'system', body: 'Task done' });
+      return [200, { ok: true, task, lead: this.pub(r) }];
+    }
+    if (a === 'funnel') {
+      const live = this.rows.filter((r) => !r.deleted_at);
+      const STAGES = ['new', 'contacted', 'assessment_booked', 'estimate_sent', 'won', 'lost', 'nurture'];
+      const funnel = Object.fromEntries(STAGES.map((s) => [s, live.filter((r) => r.stage === s).length]));
+      return [200, { ok: true, funnel, stages: STAGES.map((s) => ({ stage: s, leads: funnel[s], amount: 0 })), total: live.length }];
+    }
+    return [400, { error: 'unknown_action' }];
+  }
+}
+
+
+const Q=new URLSearchParams(location.search);
+const leads=f1Leads().concat(window.__extraLeads||[]);
+const srv=window.__srv=new FakeLeadsServer(leads,{mode:'server'});
+for(const k of Object.keys(localStorage)) if(/^floguard/.test(k)&&!Q.has('keep')) localStorage.removeItem(k);
+localStorage.setItem('floguard_desk_auth_v1',JSON.stringify({token:'demo',user:USER}));
+if(!Q.has('keep')) localStorage.setItem('floguard_leads_v1',JSON.stringify(leads));
+if(Q.get('theme')) localStorage.setItem('floguard_theme',Q.get('theme'));
+const real=window.fetch.bind(window);
+window.fetch=function(u,o){
+ const url=new URL(typeof u==='string'?u:u.url,location.href);
+ if(!/\/api\//.test(url.pathname)) return real(u,o);
+ let b={}; try{ b=JSON.parse((o&&o.body)||'{}'); }catch(e){}
+ const fn=url.pathname.split('/').pop();
+ let r=[200,{ok:true}];
+ if(fn==='academy-auth') r=[200,{ok:true,user:USER}];
+ else if(fn==='academy-leads') r=/^(estimate_|job_|invoice_|jobs_)/.test(b.action||'')?[200,{ok:true,estimates:[],files:[],jobs:[],invoices:[]}]:srv.handle(b);
+ else if(fn==='academy-drafts') r=[200,{ok:true,drafts:[]}];
+ else if(fn==='fsi-parcels') r=[200,{ok:true,source:'fixtures',count:0,parcels:[],cells:[],events:[],rows:[],features:[]}];
+ else if(fn==='academy-chat') r=[200,{ok:true,choices:[{message:{role:'assistant',content:'Demo answer.'}}]}];
+ return Promise.resolve(new Response(JSON.stringify(r[1]),{status:r[0],headers:{'Content-Type':'application/json'}}));
+};
+window.XMLHttpRequest&&(XMLHttpRequest.prototype.open=function(){ throw new Error('demo: network off'); });
+})();
+</script>
 <script src="js/00-theme.js?v=55fb673d7a"></script>
 <link rel="stylesheet" href="css/tokens.css?v=3df9c790a9">
 <link rel="stylesheet" href="css/app.css?v=0f9c966bb6">

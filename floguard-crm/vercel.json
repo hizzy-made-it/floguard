@@ -3,16 +3,31 @@
     {
       "source": "/crm/view/:path*",
       "headers": [
-        { "key": "Cache-Control", "value": "private, no-store" },
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
       ]
     },
     {
       "source": "/crm/estimates/:path*",
       "headers": [
-        { "key": "Cache-Control", "value": "private, no-store" },
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
-        { "key": "Referrer-Policy", "value": "no-referrer" }
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
       ]
     },
     {
@@ -121,6 +136,19 @@
           "value": "no-referrer"
         }
       ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "connect-src 'self'; form-action 'none'"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     }
   ],
   "redirects": [
@@ -137,56 +165,12 @@
   ],
   "rewrites": [
     {
-      "source": "/crm/view/",
-      "destination": "/crm/view/index.html"
-    },
-    {
-      "source": "/crm/view",
-      "destination": "/crm/view/index.html"
-    },
-    {
-      "source": "/crm/estimates/",
-      "destination": "/crm/estimates/index.html"
-    },
-    {
-      "source": "/crm/estimates",
-      "destination": "/crm/estimates/index.html"
-    },
-    {
-      "source": "/p/:token/before.png",
-      "destination": "/api/leads?lead_page=:token&img=before"
-    },
-    {
-      "source": "/p/:token/after.png",
-      "destination": "/api/leads?lead_page=:token&img=after"
-    },
-    {
-      "source": "/p/:token",
-      "destination": "/api/leads?lead_page=:token"
-    },
-    {
       "source": "/crm/",
       "destination": "/crm/index.html"
-    },
-    {
-      "source": "/proposal/:token",
-      "destination": "/crm/proposal.html"
-    },
-    {
-      "source": "/crm/api/:path*",
-      "destination": "/api/:path*"
     }
   ],
-  "crons": [
-    {
-      "path": "/api/cron-rainfall",
-      "schedule": "0 10 * * *"
-    }
-  ],
-  "functions": {
-    "api/leads.js": {
-      "includeFiles": "server/assets/fonts/**",
-      "maxDuration": 60
-    }
-  }
+  "buildCommand": "",
+  "installCommand": "",
+  "outputDirectory": "public",
+  "framework": null
 }
