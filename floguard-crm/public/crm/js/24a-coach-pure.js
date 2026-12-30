@@ -283,5 +283,11 @@ var COACH = (function () {
     return hi + 'I just tried to call about the water in your yard. The visit is free and takes about 30 minutes. Is morning or afternoon better? Reply STOP to opt out.';
   }
 
-  return { STEPS: STEPS, STEP: STEP, Q: Q, NEVER: NEVER, PUSH: PUSH, stepOf: stepOf, variantOf: variantOf, cards: cards, ends: ends, pushback: pushback, forStopper: forStopper, known: known, summary: summary, recap: recap, has: has, voicemail: voicemail, textFor: textFor };
+  /** The button that moves on: quiet while Call is the main thing to press, and "Skip" when moving on means not calling. */
+  function nextButton(card, o) {
+    var callIsMain = !card.list && !!card.acts && card.acts[0] === 'call' && !!o.canCall && !o.dialed;
+    return { label: callIsMain && o.first ? 'Skip' : 'Next', main: !callIsMain };
+  }
+
+  return { nextButton: nextButton, STEPS: STEPS, STEP: STEP, Q: Q, NEVER: NEVER, PUSH: PUSH, stepOf: stepOf, variantOf: variantOf, cards: cards, ends: ends, pushback: pushback, forStopper: forStopper, known: known, summary: summary, recap: recap, has: has, voicemail: voicemail, textFor: textFor };
 })();
