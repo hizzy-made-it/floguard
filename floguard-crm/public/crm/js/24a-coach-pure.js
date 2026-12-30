@@ -19,7 +19,7 @@ var COACH = (function () {
     estimate: { label: 'Estimate', title: 'The estimate',  goal: 'Send a written price they can understand.' },
     close:    { label: 'Close',    title: 'The close',     goal: 'Get a yes, a no, or a date to talk again.' },
     job:      { label: 'Job',      title: 'The job',       goal: 'Do what you said and leave them happy.' },
-    check:    { label: 'Check back', title: 'Check back',  goal: 'See if anything has changed.' }
+    check:    { label: 'Check back', title: 'The check-in', goal: 'See if anything has changed.' }
   };
 
   /** Which step a lead is on. The stage decides; a finished visit moves "booked" on to the estimate. */
