@@ -347,6 +347,12 @@ FG.sync.patch=async function(l, fields, opts){
  FG.toast('Saved on this device. The server refused the change ('+((res.data&&res.data.error)||res.status)+').', {kind:'err'});
  return {ok:false, lead:l};
 };
+/** Same as patch, and keeps `fields` in opts.unsaved (if given) when the server has not confirmed them, so the caller can send them again. */
+FG.sync.patchKeep=async function(l, fields, opts){
+ const r=await FG.sync.patch(l, fields);
+ if(opts&&opts.unsaved&&(!r.ok||r.local)) Object.assign(opts.unsaved, fields);
+ return r;
+};
 /** Soft delete on the server (history kept). Local removal is the caller's job. */
 FG.sync.remove=async function(l){
  if(!FG.isServer() || !(l&&(l.uuid||l.server_id!=null))) return {ok:true, local:true};
@@ -433,7 +439,7 @@ FG.setStage=async function(l, stage, opts){
  if(!FG.isServer()){
   appendActivity({lead_id:l.id, lead_key:leadKeyOf(l), type:'stage_change', outcome:stage, detail:{text:'Stage: '+STAGE_LABEL[from]+' → '+STAGE_LABEL[stage], from:from, to:stage, via:opts.via||'ui'}});
  }
- await FG.sync.patch(l, fields);
+ await FG.sync.patchKeep(l, fields, opts);
  repaint();
  if(!opts.quiet) FG.toast(l.name+' moved to '+STAGE_LABEL[stage]+'.', {kind:'ok', action:opts.undo===false?null:{label:'Undo', fn:function(){ FG.setStage(l, from, {skipCloseout:true, undo:false, via:'undo'}); }}});
  return true;
@@ -624,7 +630,7 @@ FG.outcome.open=function(l, number, kind){
  });
 };
 /** Status/stage side effects of an outcome (kept conservative; per-cause status stays the record). */
-FG.outcome.applyEffects=async function(l, out, number){
+FG.outcome.applyEffects=async function(l, out, number, opts){
  const cause=activeCause(l);
  const cur=getListStatus(l, cause)||'New';
  if((out==='no_answer'||out==='left_vm') && (cur==='New'||cur==='')){ setListStatus(l, cause, 'Called - no answer'); }
@@ -637,18 +643,18 @@ FG.outcome.applyEffects=async function(l, out, number){
   repaint(); return;
  }
  if(cur!==getListStatus(l, cause)){
-  await FG.sync.patch(l, {list_status:Object.assign({}, l.list_status), status:l.status});
+  await FG.sync.patchKeep(l, {list_status:Object.assign({}, l.list_status), status:l.status}, opts);
  }
  repaint();
 };
 /** Sticky DNC on one number (and on the lead when it is the primary). */
-FG.phone.markDnc=async function(l, number){
+FG.phone.markDnc=async function(l, number, opts){
  const k=FG.phone.digits(number);
  const phones=FG.phone.list(l).map(function(p){ const c=Object.assign({},p); delete c.primary; if(FG.phone.digits(p.number)===k) c.dnc=true; return c; });
  if(!phones.some(function(p){ return FG.phone.digits(p.number)===k; })) phones.push({number:number, line_type:'unknown', dnc:true, litigator:null, source:'manual', confidence:null, found_at:new Date().toISOString()});
  const fields={phones:phones};
  if(FG.phone.digits(l.phone)===k) fields.phone_dnc=true;
- await FG.sync.patch(l, fields);
+ await FG.sync.patchKeep(l, fields, opts);
  FG.activity.log(l, {type:'note', body:'Marked '+number+' Do Not Call', meta:{number:number, dnc:true}});
  repaint();
  if(FG.drawer) FG.drawer.refreshIfOpen(l);
