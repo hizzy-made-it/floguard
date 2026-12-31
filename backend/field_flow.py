@@ -11,10 +11,11 @@ from lead_pages import DEFAULT_URL, FIELDS
 log=logging.getLogger('fieldflow')
 ROOT='https://api-production-7170c0a5.up.railway.app/api/flow'
 DAY=86400
-LAYOUT='branded-4'
-# Drafts from before this layout were often priced for a check alone. This once, plan and price them again.
-REPLAN=True
+LAYOUT='branded-5'
+# Unsent drafts keep their priced items when the design changes. True prices them again.
+REPLAN=False
 SERVICE_DOWN=('elevation unavailable','imagery unavailable','map service unavailable')
+NO_COLORS='height colors unavailable'
 SUBJECT='Your FloGuard drainage estimate'
 # These hold an estimate even when new ones are emailed without review: no price, unsafe wording or the wrong person.
 NEVER_UNREVIEWED={'Check quantities and bundled items','Check proposed wording','Confirm recipient','Confirm job address'}
@@ -152,11 +153,10 @@ class Flow:
 
     @staticmethod
     def can_retry(j):
-        """An unsent estimate that ended without a current PDF, or without its map."""
-        return bool(j.get('step')=='review' and not j.get('mail') and not j.get('stop') and not j.get('superseded')
-                    and (not j.get('pdf') or j.get('layout')!=LAYOUT or j.get('map_reason')))
+        """An unsent estimate that waits for review can always be made again."""
+        return bool(j.get('step')=='review' and not j.get('mail') and not j.get('stop') and not j.get('superseded'))
     async def again(self,j):
-        """Start a failed estimate over. It is priced again, waits for review and emails no customer."""
+        """Start an unsent estimate over. It is priced again, waits for review and emails no customer."""
         if not self.can_retry(j):return False
         result=await self.jobs.update_one({'_id':j['_id'],'step':'review','mail':{'$exists':False},'stop':{'$ne':True},'superseded':{'$ne':True}},
             {'$set':{'step':'prepare','hold':True,'replan':True,'due':now(),'retry':0,'map_attempt':0,'flags':[],'status':'Queued','dirty':True},
@@ -194,11 +194,15 @@ class Flow:
                 geo=await crm('map',address=d['address'],city=d['location']) if d.get('address') else {'verified':False}
             except (RuntimeError,requests.RequestException,ValueError):
                 geo={'verified':False,'reason':'map service unavailable'}
+            kept=j.get('geo') or {}
+            # An earlier try in this round found the lot. Asking again for its colors must not lose that.
+            if not geo.get('verified') and kept.get('verified') and kept.get('aerial'):geo=kept
+            reason=geo.get('reason') or (NO_COLORS if geo.get('verified') and not geo.get('grid') else None)
             attempt=j.get('map_attempt',0)
             # A map service that is down gets most of an hour. Without the map there is nothing to draw the work on.
-            waits=[8,25]+([90,300,900,1800] if geo.get('reason') in SERVICE_DOWN else [])
-            if d.get('address') and not geo.get('verified') and attempt<len(waits) and geo.get('reason') not in ('parcel mismatch or multipart','multiple parcels or units'):
-                return await self.set(j,'prepare',waits[attempt],map_attempt=attempt+1,status='Retrying map lookup',map_reason=geo.get('reason'))
+            waits=[8,25]+([90,300,900,1800] if reason in SERVICE_DOWN else [90,300] if reason==NO_COLORS else [])
+            if d.get('address') and (reason or not geo.get('verified')) and attempt<len(waits) and reason not in ('parcel mismatch or multipart','multiple parcels or units'):
+                return await self.set(j,'prepare',waits[attempt],map_attempt=attempt+1,status='Retrying map lookup',map_reason=reason,**({'geo':geo} if geo.get('verified') else {}))
             log.info('FG_MAP verified=%s source=%s samples=%s',bool(geo.get('verified')),geo.get('source','none'),geo.get('samples',0))
             images=[]
             for photo in (d.get('photos') or [])[:3]:
@@ -213,7 +217,8 @@ class Flow:
                 try:geo['aerial']=encode(jpeg(base64.b64decode(geo['aerial'])))
                 except (ValueError,OSError,Image.DecompressionBombError):
                     geo.update(verified=False,aerial=None,reason='invalid aerial')
-            return await self.set(j,'astra',geo=geo,images=images,status='Analyzing',map_source=', '.join(filter(None,[geo.get('source'),geo.get('matched')])) or None,map_reason=geo.get('reason'))
+                    reason='invalid aerial'
+            return await self.set(j,'astra',geo=geo,images=images,status='Analyzing',map_source=', '.join(filter(None,[geo.get('source'),geo.get('matched')])) or None,map_reason=reason)
         if step=='astra':
             g=j['geo']
             facts={k:str(d.get(k) or '')[:1500] for k in FIELDS if k not in ['name','address','email','phone','photos','source']}

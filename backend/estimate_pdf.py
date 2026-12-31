@@ -8,6 +8,7 @@ import base64
 import io
 import json
 import logging
+import re
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -240,8 +241,11 @@ def content(job):
     address = names(answers.get('address'))
     city = names(answers.get('location'))
     street, _, rest = address.partition(',')
-    if city and city.lower() not in address.lower():
-        rest = ', '.join(filter(None, [rest.strip(), city]))
+    if city:
+        # People often type the town and state too. Say the town once.
+        extra = [x.strip() for x in rest.split(',')
+                 if not city.lower().startswith(re.sub(r'\b(?:fl|florida)\b|\d{5}(?:-\d{4})?|\.', '', x.lower()).strip())]
+        rest = ', '.join(extra + ([] if city.lower() in street.lower() else [city]))
     credit = geo.get('credit') or 'county imagery'
     intro, name = brand.get('intro') or plan.get('summary', ''), names(answers.get('name'))
     if intro.lower().startswith('you') and name and not any(x in name.lower() for x in ('&', ' and ', ',')):
@@ -507,7 +511,8 @@ def build(job, t, images, pages):
     y = p.lines(LEFT, TOP, wrap(t['lead'], LIGHT, 10.5, 511.5), 15.15)
     if t['callout']:
         # The reviewer's caution stays in full, so the box grows with it.
-        title = clean(t['callout_title']).rstrip('.:') + '.'
+        title = clean(t['callout_title']).rstrip('.:')
+        title += '' if title.endswith(('?', '!')) else '.'
         indent = width(title + ' ', SEMI, 9.8)
         lines = wrap(t['callout'], LIGHT, 9.8, 484, 484 - indent)
         height = max(57, 29 + 14 * (len(lines) - 1))
