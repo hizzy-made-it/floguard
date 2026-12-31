@@ -378,6 +378,20 @@ class Review(unittest.IsolatedAsyncioTestCase):
         for answer,hours,step in [('resp_a',1,'review'),('msgbatch_a',1,'poll'),('msgbatch_a',7,'review')]:
             await flow.process({**job,'step':'poll','response':answer,'started':time.time()-hours*3600})
             self.assertEqual(flow.set.await_args.args[1],step)
+ async def test_a_map_service_that_is_down_gets_more_time(self):
+    for reason,tries in (('elevation unavailable',6),('parcel unavailable',2),('multiple parcels or units',0)):
+        flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+        flow.set=AsyncMock();flow.jobs.count_documents.return_value=0
+        with patch('field_flow.crm',return_value={'verified':False,'reason':reason}):
+            for attempt in range(tries+1):
+                await flow.process({**job,'step':'prepare','map_attempt':attempt})
+                self.assertEqual(flow.set.await_args.args[1],'prepare' if attempt<tries else 'astra',(reason,attempt))
+ async def test_reviewers_see_which_lot_was_used(self):
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.set=AsyncMock();flow.jobs.count_documents.return_value=0
+    with patch('field_flow.crm',return_value={'verified':True,'source':'Volusia County','matched':'12 EXAMPLE TR, ORMOND BEACH'}):
+        await flow.process({**job,'step':'prepare'})
+    self.assertEqual(flow.set.await_args.kwargs['map_source'],'Volusia County, 12 EXAMPLE TR, ORMOND BEACH')
  async def test_held_estimate_waits(self):
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
     flow.set=AsyncMock()
@@ -411,7 +425,7 @@ class Review(unittest.IsolatedAsyncioTestCase):
  async def test_failed_estimate_can_be_tried_again(self):
     failed={'_id':'v1','lead':'1234','step':'review','status':'Review required','flags':['The estimate was not written: claude_429']}
     old={**failed,'pdf':b'%PDF','layout':'old'}
-    for j,again in ((failed,True),(old,True),({**failed,'pdf':None},True),({**old,'layout':LAYOUT},False),({**failed,'mail':'m'},False),
+    for j,again in ((failed,True),(old,True),({**failed,'pdf':None},True),({**old,'layout':LAYOUT},False),({**old,'layout':LAYOUT,'map_reason':'elevation unavailable'},True),({**failed,'mail':'m'},False),
                     ({**failed,'stop':True},False),({**failed,'superseded':True},False),({**failed,'step':'poll'},False)):
         self.assertEqual(summary(j)['retry'],again,j)
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')

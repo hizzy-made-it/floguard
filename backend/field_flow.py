@@ -14,6 +14,7 @@ DAY=86400
 LAYOUT='branded-4'
 # Drafts from before this layout were often priced for a check alone. This once, plan and price them again.
 REPLAN=True
+SERVICE_DOWN=('elevation unavailable','imagery unavailable','map service unavailable')
 SUBJECT='Your FloGuard drainage estimate'
 # These hold an estimate even when new ones are emailed without review: no price, unsafe wording or the wrong person.
 NEVER_UNREVIEWED={'Check quantities and bundled items','Check proposed wording','Confirm recipient','Confirm job address'}
@@ -151,9 +152,9 @@ class Flow:
 
     @staticmethod
     def can_retry(j):
-        """An unsent estimate that ended without a current PDF."""
+        """An unsent estimate that ended without a current PDF, or without its map."""
         return bool(j.get('step')=='review' and not j.get('mail') and not j.get('stop') and not j.get('superseded')
-                    and (not j.get('pdf') or j.get('layout')!=LAYOUT))
+                    and (not j.get('pdf') or j.get('layout')!=LAYOUT or j.get('map_reason')))
     async def again(self,j):
         """Start a failed estimate over. It is priced again, waits for review and emails no customer."""
         if not self.can_retry(j):return False
@@ -194,8 +195,10 @@ class Flow:
             except (RuntimeError,requests.RequestException,ValueError):
                 geo={'verified':False,'reason':'map service unavailable'}
             attempt=j.get('map_attempt',0)
-            if d.get('address') and not geo.get('verified') and attempt<2 and geo.get('reason') not in ('parcel mismatch or multipart','multiple parcels or units'):
-                return await self.set(j,'prepare',[8,25][attempt],map_attempt=attempt+1,status='Retrying map lookup',map_reason=geo.get('reason'))
+            # A map service that is down gets most of an hour. Without the map there is nothing to draw the work on.
+            waits=[8,25]+([90,300,900,1800] if geo.get('reason') in SERVICE_DOWN else [])
+            if d.get('address') and not geo.get('verified') and attempt<len(waits) and geo.get('reason') not in ('parcel mismatch or multipart','multiple parcels or units'):
+                return await self.set(j,'prepare',waits[attempt],map_attempt=attempt+1,status='Retrying map lookup',map_reason=geo.get('reason'))
             log.info('FG_MAP verified=%s source=%s samples=%s',bool(geo.get('verified')),geo.get('source','none'),geo.get('samples',0))
             images=[]
             for photo in (d.get('photos') or [])[:3]:
@@ -210,7 +213,7 @@ class Flow:
                 try:geo['aerial']=encode(jpeg(base64.b64decode(geo['aerial'])))
                 except (ValueError,OSError,Image.DecompressionBombError):
                     geo.update(verified=False,aerial=None,reason='invalid aerial')
-            return await self.set(j,'astra',geo=geo,images=images,status='Analyzing',map_source=geo.get('source'),map_reason=geo.get('reason'))
+            return await self.set(j,'astra',geo=geo,images=images,status='Analyzing',map_source=', '.join(filter(None,[geo.get('source'),geo.get('matched')])) or None,map_reason=geo.get('reason'))
         if step=='astra':
             g=j['geo']
             facts={k:str(d.get(k) or '')[:1500] for k in FIELDS if k not in ['name','address','email','phone','photos','source']}
