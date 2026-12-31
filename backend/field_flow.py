@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 import requests
 from PIL import Image, ImageOps
-from estimate_pdf import dollars, prices
+from estimate_pdf import dollars, prices, stages
 from field_quote import assess, BOOK, money, pdf, RATES
 from lead_pages import DEFAULT_URL, FIELDS
 
@@ -102,6 +102,11 @@ def lead_fingerprint(d):
 def blocked(state):
     return (state.get('hold') or state.get('stage') in ['lost','won','assessment_booked']
             or str(state.get('status','')).lower() in ['archived','do not contact','not interested','contract signed','deposit collected'])
+
+def kept_lines(rows):
+    """The priced lines for a redraw. Rows from before the two stages keep the split their prices already used."""
+    first={id(r) for r in stages(rows,{})[0]}
+    return [{**{k:r[k] for k in ('code','qty','basis')},'phase':r.get('phase') or ('start' if id(r) in first else 'full')} for r in rows]
 
 class Flow:
     def __init__(self,db,fetch_image,sender,reply):
@@ -234,7 +239,7 @@ class Flow:
                 site['heights']={'note':'Ground height in feet. Rows run north to south, each from west to east, evenly over the aerial.',
                                  'rows':[[round(z,1) for z in g['grid']['z'][i:i+n]] for i in range(0,len(g['grid']['z']),n)]}
             ai=await crm('start',answers=facts,map=site,items=items,images=images,
-                         lines=[{'code':r['code'],'qty':r['qty'],'phase':r.get('phase')} for r in j['rows']] if self.priced(j) else None)
+                         lines=[{k:r[k] for k in ('code','qty','phase')} for r in kept_lines(j['rows'])] if self.priced(j) else None)
             if not ai.get('id'):
                 return await self.set(j,'review',status='Review required',flags=['Estimate writer unavailable: '+str(ai.get('error'))[:70]],notify_owner=True)
             return await self.set(j,'poll',15,response=ai['id'],started=now(),status='Writing the estimate')
@@ -250,8 +255,7 @@ class Flow:
             state=await crm('state',lead_id=j['lead'])
             if self.priced(j):
                 # A new design never changes what was already priced.
-                phases={l.get('code'):l.get('phase') for l in plan.get('lines',[])}
-                plan['lines']=[{**{k:r[k] for k in ('code','qty','basis')},'phase':r.get('phase') or phases.get(r['code'])} for r in j['rows']]
+                plan['lines']=kept_lines(j['rows'])
             rows,total,flags=assess(d,j['geo'],plan,state)
             if d.get('photos') and not j['images']:flags.append('Customer photos unavailable')
             # A redraw that is priced again drops its old PDF, so a new price can never go out with it.

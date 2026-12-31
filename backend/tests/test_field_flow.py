@@ -2,7 +2,7 @@ import asyncio, base64, io, os, unittest
 from unittest.mock import AsyncMock, patch
 from PIL import Image
 from field_quote import BOOK, RATES, assess, calculate, measured_budget, pdf
-from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint, letter
+from field_flow import kept_lines, LAYOUT, Flow, ProviderError, lead_fingerprint, letter
 from estimate_map import check_map, drawn_feet, survey, work_map
 from estimate_pdf import Page, content, price_lines, prices, stages, work_rows
 from field_inbox import OWN, STOP, inbound, voice, voice_text
@@ -52,7 +52,9 @@ class Pricing(unittest.TestCase):
  def test_pdf(self):
     self.assertTrue(pdf(job).startswith(b'%PDF'))
  def test_the_town_is_named_once(self):
-    for address,town,want in (('12 Example Trail, New Smyrna FL. 32168, New Smyrna','New Smyrna Beach',('12 Example Trail','New Smyrna Beach')),
+    for address,town,want in (('12 Example Trail, New Smyrna FL. 32168, New Smyrna','New Smyrna Beach',('12 Example Trail','New Smyrna Beach, FL 32168')),
+                              ('12 Example St, D, DeLand','DeLand',('12 Example St','D, DeLand')),('12 DeLand Ave, DeLand, FL','DeLand',('12 DeLand Ave','DeLand')),
+                              ('12 Example Ave, St Example','St. Example',('12 Example Ave','St. Example')),
                               ('12 Example Ct, Port Orange, FL','Port Orange',('12 Example Ct','Port Orange')),('12 Example Dr','Ormond Beach',('12 Example Dr','Ormond Beach')),
                               ('12 Example Ave, Unit 4, DeLand','DeLand',('12 Example Ave','Unit 4, DeLand')),('12 EXAMPLE CIR PORT ORANGE FL 32128','Port Orange',('12 EXAMPLE CIR PORT ORANGE FL 32128','')),
                               ('12 Example Ave, DeLand, FL','',('12 Example Ave','DeLand, FL'))):
@@ -90,6 +92,10 @@ class Pricing(unittest.TestCase):
         self.assertTrue(start)
         self.assertEqual(sum(r['extended'] for r in start+full),amount)
         self.assertEqual(sorted(r['code'] for r in start+full),sorted(r['code'] for r in priced))
+        # A redraw fills in missing stages without moving either price.
+        redrawn,_=calculate(kept_lines(priced))
+        self.assertEqual(prices(redrawn),prices(priced))
+        self.assertTrue(all(r['phase'] for r in redrawn))
  def test_one_job_has_one_price(self):
     priced,_=calculate([{'code':c,'qty':1,'basis':'Test','phase':'start'} for c in ['MOB-LS','LOC-LS','ELEV-LS','FRENCH-LF']])
     start,full,kind=stages(priced,{})
@@ -360,10 +366,12 @@ class Review(unittest.IsolatedAsyncioTestCase):
     draft={**job,'redraw':True,'images':[]}
     with patch('field_flow.crm',side_effect=service):
         await flow.process({**draft,'step':'astra'})
-        self.assertEqual(seen['start']['lines'],[{'code':r['code'],'qty':r['qty'],'phase':None} for r in rows])
+        self.assertEqual(seen['start']['lines'],[{k:r[k] for k in ('code','qty','phase')} for r in kept_lines(rows)])
+        self.assertTrue(all(l['phase'] for l in seen['start']['lines']))
         await flow.process({**draft,'step':'poll','response':'resp_mock','started':0})
     result=flow.set.await_args.kwargs
     self.assertEqual(result['total'],total)
+    self.assertEqual(prices(result['rows']),prices(rows))
     self.assertNotIn('pdf',result)
     self.assertEqual([(r['code'],r['qty']) for r in result['rows']],[(r['code'],r['qty']) for r in rows])
     await flow.process({**draft,**result,'flags':[],'step':'render'})

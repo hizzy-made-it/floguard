@@ -242,10 +242,19 @@ def content(job):
     city = names(answers.get('location'))
     street, _, rest = address.partition(',')
     if city:
-        # People often type the town and state too. Say the town once.
-        extra = [x.strip() for x in rest.split(',')
-                 if not city.lower().startswith(re.sub(r'\b(?:fl|florida)\b|\d{5}(?:-\d{4})?|\.', '', x.lower()).strip())]
-        rest = ', '.join(extra + ([] if city.lower() in street.lower() else [city]))
+        # People often type the town, state and ZIP too. Say the town once, and keep the ZIP.
+        def bare(text):
+            return ' '.join(re.sub(r'\b(?:fl|florida)\b|\b\d{5}(?:-\d{4})?\b', ' ', text.lower().replace('.', ' ')).split())
+        town, extra, code = bare(city), [], ''
+        for part in filter(None, map(str.strip, rest.split(','))):
+            said = bare(part)
+            if said and said != town and not town.startswith(said + ' '):
+                extra.append(part)
+            elif found_zip := re.search(r'\b\d{5}(?:-\d{4})?\b', part):
+                code = found_zip[0]
+        if code and code not in city:
+            city += ', FL ' + code
+        rest = ', '.join(extra + ([] if town and f' {bare(street)}'.endswith(' ' + town) else [city]))
     credit = geo.get('credit') or 'county imagery'
     intro, name = brand.get('intro') or plan.get('summary', ''), names(answers.get('name'))
     if intro.lower().startswith('you') and name and not any(x in name.lower() for x in ('&', ' and ', ',')):
