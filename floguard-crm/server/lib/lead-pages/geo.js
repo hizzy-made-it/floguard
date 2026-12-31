@@ -119,11 +119,47 @@ function distToSeg(p, a, b) {
 }
 
 // Match complete street names and directions. Never substitute a nearby address.
-const aliases={NORTH:'N',SOUTH:'S',EAST:'E',WEST:'W',ROAD:'RD',STREET:'ST',DRIVE:'DR',AVENUE:'AVE',BOULEVARD:'BLVD',COURT:'CT',LANE:'LN',PLACE:'PL',TERRACE:'TER',CIRCLE:'CIR',TRAIL:'TRL',PARKWAY:'PKWY',HIGHWAY:'HWY'};
+const aliases={NORTH:'N',SOUTH:'S',EAST:'E',WEST:'W',ROAD:'RD',STREET:'ST',DRIVE:'DR',AVENUE:'AVE',BOULEVARD:'BLVD',COURT:'CT',LANE:'LN',PLACE:'PL',TERRACE:'TER',CIRCLE:'CIR',TRAIL:'TRL',TR:'TRL',PARKWAY:'PKWY',HIGHWAY:'HWY'};
 function streetKey(value){
   const {number,street}=splitAddress(value);
   if(!number||!street)return '';
   return number.toUpperCase()+' '+street.replace(/\./g,'').split(/\s+/).map(t=>aliases[t]||t).join(' ');
+}
+/** "6 OAK CIRCLE PORT ORANGE FL 32128" -> "6 OAK CIRCLE". People often leave the commas out. */
+export function streetLine(address,city){
+  const s=String(address||'').trim().replace(/[\s,]+(?:FL|FLORIDA)\b\.?(?:[\s,]+\d{5}(?:-\d{4})?)?\s*$/i,''), town=String(city||'').trim();
+  return town&&s.toLowerCase().endsWith(' '+town.toLowerCase())?s.slice(0,-town.length).replace(/[\s,]+$/,''):s;
+}
+const DIRECTION=/^(?:N|S|E|W|NE|NW|SE|SW)$/;
+/**
+ * The county's own record for an address, without a geocoder. Census misses some streets and places others
+ * too far from the lot. Returns null unless exactly one lot fits.
+ */
+export async function parcelByAddress(address,city,opts={}){
+  const line=streetLine(address,city), want=streetKey(line), town=String(city||'').trim().toUpperCase();
+  if(!want)return null;
+  if(/\b(?:UNIT|APT|APARTMENT|SUITE|BLDG|CONDO)\b|#/i.test(line)){opts.onAmbiguous?.();return null;}
+  const plain=key=>key.split(' ').filter((t,i,all)=>!(DIRECTION.test(t)&&(i===1||i===all.length-1))).join(' ');
+  const [number,...words]=plain(want).split(' ');
+  // The suffix has several spellings, so ask for the name alone and compare whole streets below.
+  const name=(words.length>1?words.slice(0,-1):words).join(' ').replace(/[^A-Z0-9 ]/g,'%');
+  if(!name)return null;
+  const p=new URLSearchParams({where:`ADDRFULL LIKE '${number} %${name}%'`,outFields:'ADDRFULL,CITYNAME,ZIP1,LANDSQFT',returnGeometry:'true',outSR:'4326',f:'json'});
+  const j=await getJson(PARCEL_URL+'?'+p,{...opts,timeoutMs:9000});
+  if(!Array.isArray(j?.features)||j.exceededTransferLimit)return null;
+  const zip=String(address).match(/\b\d{5}(?:-\d{4})?\s*(?:,|$)/)?.[0].slice(0,5);
+  const rows=j.features.map(f=>{const a=f.attributes||{};return {label:String(a.ADDRFULL||'').trim(),city:String(a.CITYNAME||'').trim().toUpperCase(),zip:String(a.ZIP1||''),lot:a.LANDSQFT,rings:f.geometry?.rings};});
+  const near=r=>zip&&r.zip?r.zip.startsWith(zip):!!town&&r.city===town;
+  let found=rows.filter(r=>streetKey(r.label)===want);
+  if(found.length>1)found=found.filter(near);
+  // A missing or extra N, S, E or W is fine only in the customer's own town.
+  if(!found.length&&!rows.some(r=>streetKey(r.label)===want))found=rows.filter(r=>plain(streetKey(r.label))===plain(want)&&near(r));
+  if(found.length>1){opts.onAmbiguous?.();return null;}
+  const [r]=found, ring=r?.rings?.reduce((a,b)=>ringArea(a)>ringArea(b)?a:b,[[0,0]]);
+  if(!ring||ring.length<4||!ring.every(q=>Number.isFinite(q[0])&&Number.isFinite(q[1]))||!ringArea(ring))return null;
+  const mid=[0,1].map(k=>(Math.min(...ring.map(q=>q[k]))+Math.max(...ring.map(q=>q[k])))/2);
+  return {geo:{lon:mid[0],lat:mid[1],matched:[r.label,r.city].filter(Boolean).join(', ')},
+    parcel:{ring,streetMatch:r.rings.length===1,source:'Volusia County',lot_sqft:Number(r.lot)||null}};
 }
 const STATE_PARCEL='https://ca.dep.state.fl.us/arcgis/rest/services/Map_Direct/Boundaries/MapServer/16/query';
 export async function findParcel(pt,address,opts={}){
@@ -369,19 +405,24 @@ export async function enrichAddress(address, city, opts = {}) {
   const out = { geo: null, parcel: null, front: null, frame: null, aerial: null, elev: null };
   const started = Date.now();
   opts={...opts,timeoutMs:Math.min(opts.timeoutMs||4800,4800)};
-  out.geo = await geocode(address, city, opts);
-  if (!out.geo) return out;
-  out.parcel = await findParcel(out.geo,address,{...opts,onAmbiguous:()=>{out.ambiguous=true;}});
+  const onAmbiguous=()=>{out.ambiguous=true;};
+  if (opts.plan) Object.assign(out, await parcelByAddress(address, city, {...opts,onAmbiguous}));
+  if (!out.parcel && !out.ambiguous) {
+    out.geo = await geocode(address, city, opts);
+    if (!out.geo) return out;
+    out.parcel = await findParcel(out.geo,opts.plan?streetLine(address,city):address,{...opts,onAmbiguous});
+  }
   if(out.ambiguous)out.parcel=null;
   if (!out.parcel) return out;
   out.front = frontage(out.parcel.ring, out.geo);
   out.frame = (opts.plan ? planFrame : frameFor)(out.parcel.ring);
   const [aerial, elev] = await Promise.all([fetchAerial(out.frame, opts), sampleElevation(out.parcel.ring, opts)]);
   out.aerial = aerial;
-  out.elev = elev;
+  // USGS often answers the second time.
+  out.elev = elev || (opts.plan && Date.now() - started < 24000 ? await sampleElevation(out.parcel.ring, opts) : null);
   // The lot's own heights decide whether the map is verified, so the picture's grid waits until they are in.
-  out.grid = opts.plan && elev ? await sampleFrame(out.frame, opts) : null;
-  // USGS often answers the second time. Callers wait 58 s, so ask again only with room for a full request.
-  if (opts.plan && elev && !out.grid && Date.now() - started < 40000) out.grid = await sampleFrame(out.frame, opts);
+  out.grid = opts.plan && out.elev ? await sampleFrame(out.frame, opts) : null;
+  // Callers wait 58 s, so ask again only with room for a full request.
+  if (opts.plan && out.elev && !out.grid && Date.now() - started < 40000) out.grid = await sampleFrame(out.frame, opts);
   return out;
 }
