@@ -534,7 +534,7 @@ function filterCount(){
 fb&&fb.addEventListener('click', function(){
  const y=fb.getBoundingClientRect().top, on=leadsPanel.classList.toggle('show-filters');
  fb.setAttribute('aria-expanded', on);
- window.scrollBy({top:fb.getBoundingClientRect().top-y, behavior:'instant'}); // the button stays under the thumb
+ const main=document.getElementById('main'); if(main) main.scrollTop+=fb.getBoundingClientRect().top-y; // the button stays under the thumb
 });
 /** Called at the end of render() in 06-leads.js. */
 C.afterRender=function(){
