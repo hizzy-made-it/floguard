@@ -37,3 +37,7 @@
  .today-strip .td-acts{grid-column:2;grid-row:1/3;flex-wrap:nowrap}
  .td-badge{white-space:nowrap}
 }
+@media screen and (max-width:360px){
+ .td-head{gap:6px}
+ .td-head h2 .ic{display:none}
+}
