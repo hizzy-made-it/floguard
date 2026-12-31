@@ -134,14 +134,20 @@ class Drawing(unittest.TestCase):
     self.assertAlmostEqual(drawn_feet(self.site,marks[0]['points']),200*.6*400/700,places=1)
     self.assertEqual(survey({**self.site,'verified':False},[],[]),([],[]))
  def test_long_price_lists_share_lines_and_keep_the_sum(self):
-    codes=[('MOB-LS',1),('LOC-LS',1),('FRENCH-LF',110),('CO-EA',2),('SUMPSYS-EA',1),('ALARM-EA',1),('GFCI-LS',1),('SOLID4-LF',100),('POPUP-EA',2),('HAUL-CY',9),('SOD-SF',430),('BED-LS',1)]
+    codes=[('MOB-LS',1),('LOC-LS',1),('FRENCH-LF',110),('CO-EA',2),('SUMPSYS-EA',2),('ALARM-EA',2),('GFCI-LS',1),('SOLID4-LF',100),('POPUP-EA',2),('HAUL-CY',9),('SOD-SF',430),('BED-LS',1)]
     priced,amount=calculate([{'code':c,'qty':q,'basis':'Test','phase':'full'} for c,q in codes])
     lines=work_rows(priced)
     self.assertEqual(sum(cents for _,cents in lines),amount)
     self.assertLessEqual(len(lines),7)
     self.assertIn('Haul excess soil (~9 cu yd) and restore sod (~430 sq ft)',[text for text,_ in lines])
+    self.assertIn('Sump basin and pump (2), high-water alarm (2) and GFCI circuit',[text for text,_ in lines])
     short=work_rows([r for r in priced if r['code'] in ('SOLID4-LF','POPUP-EA')])
     self.assertEqual(len(short),2)
+ def test_drops_a_run_that_leaves_a_notched_lot(self):
+    lot={**self.site,'boundary':[[.1,.1],[.9,.1],[.9,.9],[.6,.9],[.6,.3],[.4,.3],[.4,.9],[.1,.9]]}
+    runs=[{'kind':'pipe','label':label,'points':[{'x':x,'y':y} for x,y in at]} for label,at in
+          [('Across the notch',[(20,20),(80,20)]),('Around it',[(20,20),(20,80),(80,80),(80,20)])]]
+    self.assertEqual([m['label'] for m in survey(lot,[],runs)[1]],['Around it'])
  def test_flags_a_run_longer_than_its_price(self):
     marks=[{'kind':'drain','label':'French drain','points':[{'x':20,'y':20},{'x':20,'y':80}]}]
     for feet,more in ((40,1),(80,0)):

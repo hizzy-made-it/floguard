@@ -55,6 +55,10 @@ def survey(geo, spots, marks):
 
     def words(text, limit):
         return ' '.join(str(text or '').replace('$', '').split())[:limit].strip()
+    def stays(line):
+        # Both ends of a segment can be on a lot with a notch in it while the middle is not.
+        return all(_inside(ring, x0 + (x1 - x0) * i / 24, y0 + (y1 - y0) * i / 24, tall)
+                   for (x0, y0), (x1, y1) in zip(line, line[1:]) for i in range(1, 24))
     kept = []
     for spot in (spots or [])[:4]:
         at, name = place(spot), words(spot.get('name'), 18)
@@ -63,7 +67,7 @@ def survey(geo, spots, marks):
     drawn = []
     for mark in (marks or [])[:6]:
         points, line = [place(p) for p in (mark.get('points') or [])[:6]], mark.get('kind') not in ('check', 'outlet')
-        if mark.get('kind') in INK and words(mark.get('label'), 26) and all(points) and len(points) >= (2 if line else 1):
+        if mark.get('kind') in INK and words(mark.get('label'), 26) and all(points) and len(points) >= (2 if line else 1) and (not line or stays(points)):
             drawn.append({'kind': mark['kind'], 'label': words(mark['label'], 26), 'points': points if line else points[:1]})
     return kept if len(kept) >= 3 else [], drawn
 

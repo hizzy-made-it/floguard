@@ -124,7 +124,7 @@ def names(value):
 # Work that is done together shares a price line, as in the branded estimates. The later ones only shorten a long list.
 TOGETHER = (
     (('HAUL-CY', 'SOD-SF'), 'Haul excess soil (~{HAUL-CY} cu yd) and restore sod (~{SOD-SF} sq ft)'),
-    (('SUMPSYS-EA', 'ALARM-EA', 'GFCI-LS'), 'Sump basin and pump with check valve, high-water alarm and GFCI circuit'),
+    (('SUMPSYS-EA', 'ALARM-EA', 'GFCI-LS'), 'Sump basin and pump ({SUMPSYS-EA}), high-water alarm ({ALARM-EA}) and GFCI circuit'),
     (('SOLID4-LF', 'POPUP-EA'), 'Buried 4 in. solid pipe (~{SOLID4-LF} ft) and lawn pop-ups ({POPUP-EA})'),
     (('FRENCH-LF', 'CO-EA'), 'French drain with stone and fabric (~{FRENCH-LF} ft allowance) and cleanouts ({CO-EA})'),
 )
