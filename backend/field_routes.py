@@ -116,6 +116,10 @@ def routes(flow):
         if op=='enqueue':
             a=b['answers']
             return {'version':await flow.enqueue(lead,{**(a.get('quiz') or {}),**a})}
+        if op=='make':
+            # For older form leads that never had an estimate. It always waits for review.
+            if await jobs.find_one({'lead':lead},{'_id':1}):raise HTTPException(409)
+            return {'version':await flow.enqueue(lead,b['answers'],hold=True)}
         if op=='list':
             rows=await jobs.find({'lead':lead},{'images':0,'geo':0,'concept':0}).sort('created',-1).to_list(15)
             contact=await flow.db.form_requests.find_one({'lead':lead},sort=[('created',-1)])

@@ -2,9 +2,9 @@
 (function(){
  const panel=document.getElementById('pfPreliminary');
  let current='', generation=0;
- async function request(op,lead_id,version){
+ async function request(op,lead_id,version,message){
   const r=await fetch('/crm/api/leads',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+getToken()},
-   body:JSON.stringify({action:'preliminary',op,lead_id,version})});
+   body:JSON.stringify({action:'preliminary',op,lead_id,version,message})});
   if(!r.ok) throw Error(r.status===403?'An administrator must approve this action.':'Unable to complete this request. Refresh and try again.');
   return r.json();
  }
@@ -25,6 +25,7 @@
    if(turn!==generation)return;
    if(data.inquiry)add(panel,'p','Form request · '+data.inquiry);
    if(!data.versions.length)add(panel,'p','No automated estimate yet. New assessments appear here after submission.','font-size:13px;opacity:.8');
+   if(!data.versions.length)button(panel,'make','Make an estimate to review');
    for(const v of data.versions){
     const row=add(panel,'div','','padding:12px 0;border-top:1px solid #80808044;margin-top:10px');
     const amount=v.total?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v.total/100):'';
@@ -51,9 +52,14 @@
   if(op==='list')return refresh(id);
   if(op==='approve'&&!await FG.confirm({title:'Email this preliminary estimate?',message:'Confirm the scope, customer and price after reviewing the PDF. This queues a live customer email.',confirmLabel:'Approve and email'}))return;
   if(op==='receipt'&&!await FG.confirm({title:'Record verified delivery?',message:'Only confirm if the recipient has acknowledged this exact estimate or you have verified it in their inbox. This records your account and ends follow-ups for this version.',confirmLabel:'Record receipt'}))return;
+  let message;
+  if(op==='make'){
+   message=await FG.prompt({title:'Make an estimate to review',label:'What the customer reported, in their words',confirmLabel:'Make estimate',hint:'It waits here for review. Nothing is sent to the customer.'});
+   if(!message)return;
+  }
   b.disabled=true;
   try{
-   const result=await request(op,id,version);
+   const result=await request(op,id,version,message);
    if(op==='download'){
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(result.pdf),s=>s.charCodeAt(0))],{type:'application/pdf'}));

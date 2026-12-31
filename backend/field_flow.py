@@ -10,7 +10,9 @@ from lead_pages import DEFAULT_URL, FIELDS
 log=logging.getLogger('fieldflow')
 ROOT='https://api-production-7170c0a5.up.railway.app/api/flow'
 DAY=86400
-LAYOUT='branded-3'
+LAYOUT='branded-4'
+# Drafts from before this layout were often priced for a check alone. This once, plan and price them again.
+REPLAN=True
 def key(s): return hashlib.sha256(s.encode()).hexdigest()
 def encode(data): return base64.b64encode(data).decode()
 def secret(): return os.getenv('LEAD_FORWARD_SECRET','').strip()
@@ -62,7 +64,7 @@ class Flow:
     def __init__(self,db,fetch_image,sender,reply):
         self.db=db; self.jobs=db.prelim_jobs; self.fetch_image=fetch_image
         self.sender=sender; self.reply=reply; self.model='checking'; self.inbox={}
-    async def enqueue(self,lead_id,d):
+    async def enqueue(self,lead_id,d,hold=False):
         data={k:d.get(k) for k in FIELDS}
         data['location']=data.get('location') or d.get('city','')
         version=key(lead_id+'|'+lead_fingerprint(data))
@@ -71,6 +73,7 @@ class Flow:
         job={'lead':lead_id,'answers':data,'keys':ids,'due':now(),'created':now(),
              'date':datetime.now(timezone.utc).date().isoformat(),'step':'prepare','status':'Queued',
              'rate_version':BOOK['version'],'rate_hash':BOOK['sha256'],'retry':0}
+        if hold:job['hold']=True
         result=await self.jobs.update_one({'_id':version},{'$setOnInsert':job},upsert=True)
         if result.upserted_id:
             await self.jobs.update_many({'lead':lead_id,'created':{'$lt':job['created']}},
@@ -96,9 +99,13 @@ class Flow:
         """Give unsent drafts that wait for review the current design. Each is tried once per design, stays in review and emails no customer."""
         result=await self.jobs.update_many({'step':'review','pdf':{'$exists':True},'layout':{'$ne':LAYOUT},'mail':{'$exists':False},
             'stop':{'$ne':True},'superseded':{'$ne':True},'redraw':{'$ne':LAYOUT},'created':{'$gte':now()-30*DAY}},
-            {'$set':{'step':'prepare','redraw':LAYOUT,'due':now(),'retry':0,'map_attempt':0,'status':'Updating PDF design','dirty':True},
+            {'$set':{'step':'prepare','redraw':LAYOUT,'replan':REPLAN,'due':now(),'retry':0,'map_attempt':0,'status':'Updating PDF design','dirty':True},
              '$unset':{'response':'','hf_url':'','hf_started':''}})
         if result.modified_count:log.info('FG_REDRAW drafts=%s',result.modified_count)
+
+    @staticmethod
+    def priced(j):
+        return bool(j.get('redraw') and j.get('rows') and not j.get('replan'))
 
     async def process(self,j):
         d=j['answers']; step=j['step']; v=j['_id']
@@ -137,23 +144,33 @@ class Flow:
             images=['data:image/jpeg;base64,'+x for x in [g.get('aerial'),*j['images']] if x]
             while sum(map(len,images))>2900000:images.pop()
             items={k:r['label']+' ('+r['unit']+')' for k,r in RATES.items()}
-            ai=await crm('start',answers=facts,map={k:x for k,x in g.items() if k not in ['aerial','matched','grid']},items=items,images=images,
-                         lines=[{'code':r['code'],'qty':r['qty']} for r in j['rows']] if j.get('redraw') and j.get('rows') else None)
+            site={k:x for k,x in g.items() if k not in ['aerial','matched','grid','spots']}
+            if g.get('boundary'):
+                # The writer places work in percent from the top left of the aerial. The map counts up from the bottom.
+                site['boundary']=[[round(u*100,1),round(100-v*100,1)] for u,v in g['boundary']]
+            if g.get('grid'):
+                n=g['grid']['nx']
+                site['heights']={'note':'Ground height in feet. Rows run north to south, each from west to east, evenly over the aerial.',
+                                 'rows':[[round(z,1) for z in g['grid']['z'][i:i+n]] for i in range(0,len(g['grid']['z']),n)]}
+            ai=await crm('start',answers=facts,map=site,items=items,images=images,
+                         lines=[{'code':r['code'],'qty':r['qty'],'phase':r.get('phase')} for r in j['rows']] if self.priced(j) else None)
             if not ai.get('id'):
-                return await self.set(j,'review',status='Review required',flags=['Astra unavailable: '+str(ai.get('error'))[:70]],notify_owner=True)
-            return await self.set(j,'poll',15,response=ai['id'],started=now(),status='Astra processing')
+                return await self.set(j,'review',status='Review required',flags=['Estimate writer unavailable: '+str(ai.get('error'))[:70]],notify_owner=True)
+            return await self.set(j,'poll',15,response=ai['id'],started=now(),status='Writing the estimate')
         if step=='poll':
             r=await crm('poll',id=j['response'])
-            if r.get('status') in ['queued','in_progress'] and now()-j['started']<1800:
-                return await self.set(j,'poll',15)
+            # Claude's background jobs usually end within an hour.
+            batch=j['response'].startswith('msgbatch_')
+            if r.get('status') in ['queued','in_progress'] and now()-j['started']<(21600 if batch else 1800):
+                return await self.set(j,'poll',60 if batch else 15)
             if not r.get('text'):
-                return await self.set(j,'review',status='Review required',flags=['No completed Astra response'])
+                return await self.set(j,'review',status='Review required',flags=['The estimate was not written: '+str(r.get('error') or 'no answer')[:70]],notify_owner=True)
             plan=json.loads(r['text'])
             state=await crm('state',lead_id=j['lead'])
-            if j.get('redraw') and j.get('rows'):
+            if self.priced(j):
                 # A new design never changes what was already priced.
                 phases={l.get('code'):l.get('phase') for l in plan.get('lines',[])}
-                plan['lines']=[{**{k:r[k] for k in ('code','qty','basis')},'phase':phases.get(r['code'])} for r in j['rows']]
+                plan['lines']=[{**{k:r[k] for k in ('code','qty','basis')},'phase':r.get('phase') or phases.get(r['code'])} for r in j['rows']]
             rows,total,flags=assess(d,j['geo'],plan,state)
             if d.get('photos') and not j['images']:flags.append('Customer photos unavailable')
             return await self.set(j,'visual',plan=plan,rows=rows,total=total,flags=flags,status='Pricing complete')
@@ -187,7 +204,7 @@ class Flow:
             return await self.set(j,'render',visual='Concept unavailable')
         if step=='render':
             content=await asyncio.to_thread(pdf,j)
-            hold=bool(j['flags']) or bool(j.get('redraw')) or os.getenv('FG_REVIEW_ALL')=='1'
+            hold=bool(j['flags']) or bool(j.get('redraw')) or bool(j.get('hold')) or os.getenv('FG_REVIEW_ALL')=='1'
             mode='Review' if hold else ('Automatic pricing only' if j['plan'].get('budget_only') else 'Automatic verified scope')
             await self.set(j,'review' if hold else 'deliver',pdf=content,layout=LAYOUT,approval_mode=mode,status='Review required' if hold else 'PDF saved',
                            notify_owner=hold and not j.get('redraw'))

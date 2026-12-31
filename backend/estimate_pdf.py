@@ -16,7 +16,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
-from estimate_map import check_map, ground_map
+from estimate_map import check_map, ground_map, work_map
 
 log = logging.getLogger('estimatepdf')
 ASSETS = Path(__file__).with_name('assets')
@@ -34,6 +34,7 @@ WORK = {
     'LOC-LS': 'Utility coordination',
     'CAM-LS': 'Hose test and camera inspection of the accessible drains',
     'ELEV-LS': 'Laser levels at the affected area and comparison points',
+    'CHANNEL-LF': 'Channel drain across the paving, including patching (~{q} ft allowance)',
     'GRADE-LF': 'Grade correction at the foundation (~{q} ft allowance)',
     'SWALE-LF': 'Shape a shallow grass swale (~{q} ft at an assumed 6 ft width)',
     'HAUL-CY': 'Load and haul excess soil (allow {q} cu yd)',
@@ -120,13 +121,39 @@ def names(value):
     return ', '.join(str(x).strip() for x in items if str(x or '').strip())
 
 
+# Work that is done together shares a price line, as in the branded estimates. The later ones only shorten a long list.
+TOGETHER = (
+    (('HAUL-CY', 'SOD-SF'), 'Haul excess soil (~{HAUL-CY} cu yd) and restore sod (~{SOD-SF} sq ft)'),
+    (('SUMPSYS-EA', 'ALARM-EA', 'GFCI-LS'), 'Sump basin and pump with check valve, high-water alarm and GFCI circuit'),
+    (('SOLID4-LF', 'POPUP-EA'), 'Buried 4 in. solid pipe (~{SOLID4-LF} ft) and lawn pop-ups ({POPUP-EA})'),
+    (('FRENCH-LF', 'CO-EA'), 'French drain with stone and fabric (~{FRENCH-LF} ft allowance) and cleanouts ({CO-EA})'),
+)
+LONG_LIST = 7
+
+
 def work_rows(rows):
-    """One price line per row, with setup and utility coordination on the same line as before."""
-    out, setup = [], [r for r in rows if r['code'] in SETUP]
-    if len(setup) == 2:
-        out.append(('Equipment, site preparation, utility coordination and cleanup', sum(r['extended'] for r in setup)))
-        rows = [r for r in rows if r['code'] not in SETUP]
+    """One price line per row, with setup, utility coordination and the level check on the same line as before."""
+    out, codes = [], {r['code'] for r in rows}
+    if SETUP <= codes:
+        level = 'ELEV-LS' in codes
+        setup = SETUP | {'ELEV-LS'} if level else SETUP
+        out.append(('Site setup, utility coordination and laser level checks' if level else 'Equipment, site preparation, utility coordination and cleanup',
+                    sum(r['extended'] for r in rows if r['code'] in setup)))
+        rows = [r for r in rows if r['code'] not in setup]
+    shared, count = {}, len(out) + len(rows)
+    for n, (group, text) in enumerate(TOGETHER):
+        found = {r['code']: r for r in rows if r['code'] in group}
+        if len(found) == len(group) and (n == 0 or count > LONG_LIST):
+            for code, r in found.items():
+                text = text.replace('{' + code + '}', f"{r['qty']:,g}")
+            head = next(r for r in rows if r['code'] in group)
+            shared.update({code: None for code in group})
+            shared[head['code']] = (text, sum(r['extended'] for r in found.values()))
+            count -= len(group) - 1
     for r in rows:
+        if r['code'] in shared:
+            out += [shared[r['code']]] if shared[r['code']] else []
+            continue
         text = WORK.get(r['code'], r['label'])
         if isinstance(text, tuple):
             text = text[r['qty'] != 1]
@@ -136,22 +163,25 @@ def work_rows(rows):
 
 def stages(rows, brand):
     """Split the priced rows into the first step and what the full system adds. The sum never changes."""
-    codes = {r['code'] for r in rows}
-    first = {r['code'] for r in rows if r.get('phase') == 'start'}
-    if first == codes:
-        # One job with one price. Nothing is held back as conditional.
-        return list(rows), [], 'fast_fix' if codes - CHECKS else 'site_assessment'
-    if not first:
-        # Without a split, the checks come first, as in the December estimates.
-        first = codes & CHECKS or codes
-    if first - CHECKS - SETUP:
-        # Setup and checks belong with the first work that needs them.
-        first |= codes & (CHECKS | SETUP)
-    elif first & CHECKS:
-        first -= SETUP
-    start = [r for r in rows if r['code'] in first]
-    full = [r for r in rows if r['code'] not in first]
-    return start, full, 'fast_fix' if {r['code'] for r in start} - CHECKS else 'site_assessment'
+    codes = [r['code'] for r in rows]
+
+    def among(kinds):
+        return {i for i, code in enumerate(codes) if code in kinds}
+    # Positions, because the same item can be priced once in each stage.
+    everything, checks, setup = set(range(len(rows))), among(CHECKS), among(SETUP)
+    first = {i for i, r in enumerate(rows) if r.get('phase') == 'start'}
+    if first != everything:
+        # With all of it in the first step, it is one job with one price. Nothing is held back as conditional.
+        if not first:
+            # Without a split, the checks come first, as in the December estimates.
+            first = checks or everything
+        if first - checks - setup:
+            # Setup and checks belong with the first work that needs them.
+            first |= checks | setup
+        elif first & checks:
+            first -= setup
+    return ([r for i, r in enumerate(rows) if i in first], [r for i, r in enumerate(rows) if i not in first],
+            'fast_fix' if first - checks else 'site_assessment')
 
 
 def told_us(answers):
@@ -170,7 +200,8 @@ def content(job):
     whole = fix and not full
     label = 'fast fix' if fix else 'site assessment'
     maps = not plan.get('budget_only') and bool(geo.get('aerial')) and len(geo.get('boundary') or []) >= 3
-    spots = (geo.get('spots') or []) if maps else []
+    spots = (plan.get('spots') or geo.get('spots') or []) if maps else []
+    marks = (plan.get('marks') or []) if maps else []
     if not maps:
         found = 'No verified aerial was available. Confirm the property location before relying on this draft.'
         note = 'We’ll read ground heights and look for a safe outlet at the site walk.'
@@ -206,7 +237,7 @@ def content(job):
         whole=whole,
         intro=intro,
         told=[x for x in brand.get('told_us') or [] if x] or told_us(answers),
-        found=found, note=note, spots=spots, maps=maps, lead=lead,
+        found=found, note=note, spots=spots, marks=marks, maps=maps, lead=lead,
         callout_title=brand.get('callout_title') or 'What we need to confirm.',
         callout=brand.get('callout') or plan.get('assumptions', ''),
         steps=steps or [dict(title='Recommended approach', body=plan.get('plan', ''), phase='start' if not full else 'full')],
@@ -217,7 +248,8 @@ def content(job):
         permit='PERMIT-LS' not in {r['code'] for r in job['rows']} and bool(fix or full),
         ground_caption=('USGS 3DEP lidar (ft, NAVD88) on the ' + credit + '. Warm colors show higher ground.') if geo.get('grid')
         else f'{credit}. The dashed outline is the approximate parcel.',
-        check_caption='Orange marks show where we’ll check levels. The dashed outline is the approximate parcel.' if spots
+        check_caption='The marks show work areas. The price includes route allowances beyond the segments shown.' if marks
+        else 'Orange marks show where we’ll check levels. The dashed outline is the approximate parcel.' if spots
         else 'The dashed outline is the approximate parcel.',
         fine=(f'Based on {credit} and USGS 3DEP terrain. ' if maps else 'Based on the information you submitted. ')
         + 'Final quantities and price follow field checks. ' + (names(plan.get('assumptions')).rstrip('. ') + '. ' if brand.get('callout') and plan.get('assumptions') else '') + (brand.get('excluded') or 'Work not listed above is excluded.')
@@ -531,7 +563,7 @@ def build(job, t, images, pages):
         y = p.lines(388.8, y, lines, 15.23) - 17.78
     top -= height + 10.9
     p.box(LEFT, top - 74.25, 511.5, 74.25, NAVY, 8.7)
-    p.put(66.75, top - 26.25, 'Next step: a short, free site walk', BOLD, 14, '#FFFFFF')
+    p.put(66.75, top - 26.25, 'Next step: a short site walk', BOLD, 14, '#FFFFFF')
     p.lines(66.75, top - 43.5, ['Call or text us to choose a time. We’ll check the wet area, take measurements', 'and explain what we recommend.'],
             14.15, size=9.6, color='#D7DEEE')
     p.put(545.25, top - 34.5, PHONE, SEMI, 13, AMBER, right=True)
@@ -560,7 +592,8 @@ def render(job, permit_cents):
     t = {**content(job), 'permit_cents': permit_cents}
     ground = check = concept = None
     if t['maps']:
-        ground, check = ground_map(job['geo']), check_map(job['geo'])
+        ground = ground_map(job['geo'], t['spots'])
+        check = work_map(job['geo'], t['marks']) if t['marks'] else check_map(job['geo'])
     if job.get('concept') and not job['plan'].get('budget_only'):
         concept = io.BytesIO(base64.b64decode(job['concept']))
 

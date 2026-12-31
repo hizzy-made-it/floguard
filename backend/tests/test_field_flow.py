@@ -3,7 +3,8 @@ from unittest.mock import AsyncMock, patch
 from PIL import Image
 from field_quote import BOOK, RATES, assess, calculate, pdf
 from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint
-from estimate_pdf import Page, content, stages
+from estimate_map import check_map, drawn_feet, survey, work_map
+from estimate_pdf import Page, content, stages, work_rows
 from field_inbox import OWN, STOP, inbound, voice, voice_text
 from field_routes import microsoft_scope, routes
 from types import SimpleNamespace
@@ -28,7 +29,8 @@ rows,total,flags=assess(doc,geo,plan,doc)
 job={'_id':'abcd123456789abc','lead':'1234','geo':geo,'answers':doc,'rows':rows,'plan':plan,'total':total,'date':'2026-12-16','rate_hash':BOOK['sha256'],'step':'deliver','keys':[],'flags':[]}
 class Pricing(unittest.TestCase):
  def test_workbook(self):
-    self.assertEqual(len(RATES),30)
+    self.assertEqual(len(RATES),31)
+    self.assertEqual([c for c,r in RATES.items() if not r['cell']],['CHANNEL-LF'])
     self.assertEqual(RATES['SUMPSYS-EA']['cents'],118500)
     self.assertEqual(total,875500)
     self.assertIn('Trade or permit review',flags)
@@ -118,6 +120,54 @@ class Pricing(unittest.TestCase):
     self.assertEqual(client.get('/flow/proposal/1/wrong').status_code,404)
     self.assertEqual(client.post('/flow/twilio',data={}).status_code,401)
 
+class Drawing(unittest.TestCase):
+ site={**geo,'width_ft':200,'boundary':[[.1,.1],[.9,.1],[.9,.9],[.1,.9]],'grid':{'nx':2,'ny':2,'z':[12,12,10,10]}}
+ def test_keeps_what_is_on_the_lot(self):
+    at=lambda x,y:{'x':x,'y':y}
+    spots,marks=survey(self.site,[{'name':n,**at(50,y)} for n,y in [('Rear yard',20),('Patio',50),('Front lawn',80),('Road',97)]],
+        [{'kind':'drain','label':'Check drain route','points':[at(20,20),at(20,80)]},{'kind':'drain','label':'Off the lot','points':[at(20,20),at(2,20)]},
+         {'kind':'check','label':'Check the $ corner','points':[at(30,30)]},{'kind':'channel','label':'One point','points':[at(30,30)]}])
+    # North is up, so the first row of heights is the rear yard.
+    self.assertEqual([(s['name'],s['z']) for s in spots],[('Rear yard',12),('Patio',11),('Front lawn',10)])
+    self.assertEqual([m['label'] for m in marks],['Check drain route','Check the corner'])
+    # 60% of a picture that is 400 high for 700 wide, at 200 ft across.
+    self.assertAlmostEqual(drawn_feet(self.site,marks[0]['points']),200*.6*400/700,places=1)
+    self.assertEqual(survey({**self.site,'verified':False},[],[]),([],[]))
+ def test_long_price_lists_share_lines_and_keep_the_sum(self):
+    codes=[('MOB-LS',1),('LOC-LS',1),('FRENCH-LF',110),('CO-EA',2),('SUMPSYS-EA',1),('ALARM-EA',1),('GFCI-LS',1),('SOLID4-LF',100),('POPUP-EA',2),('HAUL-CY',9),('SOD-SF',430),('BED-LS',1)]
+    priced,amount=calculate([{'code':c,'qty':q,'basis':'Test','phase':'full'} for c,q in codes])
+    lines=work_rows(priced)
+    self.assertEqual(sum(cents for _,cents in lines),amount)
+    self.assertLessEqual(len(lines),7)
+    self.assertIn('Haul excess soil (~9 cu yd) and restore sod (~430 sq ft)',[text for text,_ in lines])
+    short=work_rows([r for r in priced if r['code'] in ('SOLID4-LF','POPUP-EA')])
+    self.assertEqual(len(short),2)
+ def test_flags_a_run_longer_than_its_price(self):
+    marks=[{'kind':'drain','label':'French drain','points':[{'x':20,'y':20},{'x':20,'y':80}]}]
+    for feet,more in ((40,1),(80,0)):
+        drawn={**plan,'marks':marks,'lines':[{'code':'FRENCH-LF','qty':feet,'basis':'Test'}]}
+        flags=assess(doc,self.site,drawn,doc)[2]
+        self.assertIn('Check the drawn work and lengths on the map',flags)
+        self.assertEqual(sum('is priced' in f for f in flags),more)
+ def test_map_and_page_use_the_drawing(self):
+    marks=[{'kind':k,'label':k.title(),'points':p} for k,p in [('drain',[[.2,.2],[.2,.8]]),('pipe',[[.3,.3],[.6,.3],[.6,.6]]),('channel',[[.4,.5],[.5,.5]]),
+                                                             ('grade',[[.5,.2],[.8,.2]]),('check',[[.7,.7]]),('outlet',[[.3,.15]])]]
+    drawn={**job,'geo':self.site,'plan':{**plan,'brand':brand,'marks':marks,'spots':[{'name':'Front bed','u':.4,'v':.2,'z':10.4}]}}
+    self.assertEqual([s['name'] for s in content(drawn)['spots']],['Front bed'])
+    self.assertIn('route allowances',content(drawn)['check_caption'])
+    self.assertNotEqual(work_map(self.site,marks).read(),check_map(self.site).read())
+    self.assertTrue(pdf(drawn).startswith(b'%PDF'))
+ def test_same_item_in_both_stages(self):
+    line=lambda code,qty,phase:{'code':code,'qty':qty,'basis':'Test','phase':phase}
+    priced,amount=calculate([line('MOB-LS',1,'start'),line('LOC-LS',1,'start'),line('ELEV-LS',1,'start'),line('SOLID4-LF',85,'start'),line('SOLID4-LF',30,'full'),line('FRENCH-LF',95,'full')])
+    start,full,kind=stages(priced,{})
+    self.assertEqual(([r['qty'] for r in start],[r['qty'] for r in full],kind),([1,1,1,85],[30,95],'fast_fix'))
+    self.assertEqual(sum(r['extended'] for r in start+full),amount)
+    self.assertEqual([w for w,_ in work_rows(start)][0],'Site setup, utility coordination and laser level checks')
+    for twice in ('MOB-LS','SOLID4-LF'):
+        phases=('start','full') if twice=='MOB-LS' else ('start','start')
+        with self.assertRaises(ValueError):calculate([line(twice,1,p) for p in phases])
+
 class Pipeline(unittest.IsolatedAsyncioTestCase):
  async def test_simulation(self):
     db=SimpleNamespace(prelim_jobs=AsyncMock(),flow_blocks=AsyncMock())
@@ -133,7 +183,11 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
         return {'state':doc,'map':geo,'start':{'id':'resp_mock'},'poll':{'text':json.dumps(safe)}}[op]
     j={**job,'step':'prepare'}
     with patch.dict(os.environ,{'RESEND_API_KEY':'test'}),patch('field_flow.crm',side_effect=service),patch('field_flow.http',return_value={'id':'email-id','last_event':'delivered'}):
-        for step in ['astra','poll','visual','render','deliver','track','follow']:
+        for step in ['astra','poll','visual','render','review','track','follow']:
+            if j['step']=='review':
+                # Lengths read from a map wait for a person, however simple the job.
+                self.assertEqual((flow.send.await_count,len(j['flags'])),(0,1))
+                j={**j,'step':'deliver','approved':'Test'}
             await flow.process(j)
             # A confirmed receipt moves the job straight from track to follow.
             changes=db.prelim_jobs.update_one.await_args.args[1]['$set'] if j['step']=='track' else {**flow.set.await_args.kwargs,'step':flow.set.await_args.args[1]}
@@ -178,7 +232,7 @@ class Review(unittest.IsolatedAsyncioTestCase):
     draft={**job,'redraw':True,'images':[]}
     with patch('field_flow.crm',side_effect=service):
         await flow.process({**draft,'step':'astra'})
-        self.assertEqual(seen['start']['lines'],[{'code':r['code'],'qty':r['qty']} for r in rows])
+        self.assertEqual(seen['start']['lines'],[{'code':r['code'],'qty':r['qty'],'phase':None} for r in rows])
         await flow.process({**draft,'step':'poll','response':'resp_mock','started':0})
     result=flow.set.await_args.kwargs
     self.assertEqual(result['total'],total)
@@ -188,6 +242,37 @@ class Review(unittest.IsolatedAsyncioTestCase):
     self.assertEqual(flow.set.await_args.kwargs['layout'],LAYOUT)
     self.assertFalse(flow.set.await_args.kwargs['notify_owner'])
     flow.send.assert_not_awaited()
+    # A draft marked for a new plan is priced again, and still waits.
+    with patch('field_flow.crm',side_effect=service):
+        await flow.process({**draft,'replan':True,'step':'astra'})
+        self.assertIsNone(seen['start']['lines'])
+        await flow.process({**draft,'replan':True,'step':'poll','response':'msgbatch_mock','started':0})
+    again=flow.set.await_args.kwargs
+    self.assertEqual([(r['code'],r['qty']) for r in again['rows']],[('MOB-LS',1),('FRENCH-LF',900)])
+    await flow.process({**draft,**again,'replan':True,'flags':[],'step':'render'})
+    self.assertEqual(flow.set.await_args.args[1],'review')
+    flow.send.assert_not_awaited()
+ async def test_long_wait_for_a_background_answer(self):
+    import time
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.set=AsyncMock()
+    with patch('field_flow.crm',return_value={'status':'in_progress'}):
+        for answer,hours,step in [('resp_a',1,'review'),('msgbatch_a',1,'poll'),('msgbatch_a',7,'review')]:
+            await flow.process({**job,'step':'poll','response':answer,'started':time.time()-hours*3600})
+            self.assertEqual(flow.set.await_args.args[1],step)
+ async def test_held_estimate_waits(self):
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.set=AsyncMock()
+    await flow.process({**job,'step':'render','hold':True})
+    self.assertEqual(flow.set.await_args.args[1],'review')
+ async def test_heights_reach_the_writer(self):
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.set=AsyncMock()
+    with patch('field_flow.crm',return_value={'id':'resp_mock'}) as crm:
+        await flow.process({**job,'step':'astra','images':[],'geo':{**geo,'boundary':[[.1,.2],[.9,.2],[.9,.7]],'grid':{'nx':3,'ny':2,'z':[1,2,3,4.04,5,6]}}})
+    self.assertEqual(crm.call_args.kwargs['map']['boundary'],[[10.0,80.0],[90.0,80.0],[90.0,30.0]])
+    self.assertEqual(crm.call_args.kwargs['map']['heights']['rows'],[[1,2,3],[4,5,6]])
+    self.assertNotIn('grid',crm.call_args.kwargs['map'])
  async def test_removed_lead_ends_its_estimate(self):
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
     draft=job|{'status':'Review required'}
