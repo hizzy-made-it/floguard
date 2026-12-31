@@ -184,6 +184,24 @@ def stages(rows, brand):
             'fast_fix' if first - checks else 'site_assessment')
 
 
+def prices(rows):
+    """The two prices a customer sees, in cents. The PDF, the email, their page and the CRM all take them from here."""
+    start, full, kind = stages(rows, {})
+    fix, total = kind == 'fast_fix', sum(r['extended'] for r in rows)
+    return dict(first_label='Fast fix' if fix else 'Site assessment', first=sum(r['extended'] for r in start),
+                # An assessment alone has no full price until we know the cause.
+                full=total if full or fix else None)
+
+
+def price_lines(p):
+    """The same two prices in words, for pages without the PDF's layout."""
+    if not p or not p.get('first'):
+        return []
+    if p['full'] == p['first']:
+        return [('Full job', dollars(p['full']))]
+    return [(p['first_label'], dollars(p['first'])), ('Full system', dollars(p['full']) if p['full'] else 'After review')]
+
+
 def told_us(answers):
     facts = [('You reported: {}.', 'issues'), ('Where it shows up: {}.', 'water_location'),
              ('How long the water stays: {}.', 'water_duration'), ('Drainage already there: {}.', 'existing_drainage')]
@@ -199,6 +217,7 @@ def content(job):
     fix = kind == 'fast_fix'
     whole = fix and not full
     label = 'fast fix' if fix else 'site assessment'
+    shown = prices(job['rows'])
     maps = not plan.get('budget_only') and bool(geo.get('aerial')) and len(geo.get('boundary') or []) >= 3
     spots = (plan.get('spots') or geo.get('spots') or []) if maps else []
     marks = (plan.get('marks') or []) if maps else []
@@ -230,8 +249,7 @@ def content(job):
     return dict(
         title=brand.get('title') or ('Your Drainage Budget' if plan.get('budget_only') else 'Your Drainage Plan'),
         name=name, street=street.strip() or city, rest=rest.strip() if street.strip() else '',
-        kind=label, start=work_rows(start), full=work_rows(full), start_total=sum(r['extended'] for r in start),
-        total=job.get('total') or 0,
+        kind=label, start=work_rows(start), full=work_rows(full), start_total=shown['first'], total=shown['full'],
         start_note=brand.get('start_note') or ('Start with the first repairs' if fix else 'Check the affected area'),
         full_note=(brand.get('full_note') or 'Complete the work if needed') if full else 'One price covers the whole job' if whole else 'Confirm the scope on site',
         whole=whole,
@@ -415,7 +433,7 @@ def hero(p, t, when):
 
 
 def cards(p, t):
-    full = (dollars(t['total']) if t['total'] else 'Pending') if t['full'] or t['whole'] else 'After review'
+    full = dollars(t['total']) if t['total'] else 'After review'
     first = dollars(t['start_total']) if t['start_total'] else 'Pending'
     for x, w, back, ink, label, value, note in [
             (LEFT, 165.75, ORANGE, '#FFFFFF', t['kind'].upper() + ' · START HERE', first, t['start_note']),
@@ -533,7 +551,7 @@ def build(job, t, images, pages):
 
     p.start()
     y = p.table(TOP - 1.5, 'FULL SYSTEM ADDS', t['full'] or [('Nothing more to add', 'Included') if t['whole'] else ('Confirm the repair scope and quantities at the site walk', 'Pending')],
-                ('Full system total', f"(includes the {t['kind']})", dollars(t['total']) if (t['full'] or t['whole']) and t['total'] else 'After review'))
+                ('Full system total', f"(includes the {t['kind']})", dollars(t['total']) if t['total'] else 'After review'))
     if y - 29.5 - 22.2 < BOTTOM:
         p.start()
         y = TOP + 28

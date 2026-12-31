@@ -2,9 +2,9 @@ import asyncio, base64, io, os, unittest
 from unittest.mock import AsyncMock, patch
 from PIL import Image
 from field_quote import BOOK, RATES, assess, calculate, measured_budget, pdf
-from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint
+from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint, letter
 from estimate_map import check_map, drawn_feet, survey, work_map
-from estimate_pdf import Page, content, stages, work_rows
+from estimate_pdf import Page, content, price_lines, prices, stages, work_rows
 from field_inbox import OWN, STOP, inbound, voice, voice_text
 from field_routes import microsoft_scope, owner_note, routes, summary
 from types import SimpleNamespace
@@ -194,6 +194,65 @@ class Drawing(unittest.TestCase):
     for twice in ('MOB-LS','SOLID4-LF'):
         phases=('start','full') if twice=='MOB-LS' else ('start','start')
         with self.assertRaises(ValueError):calculate([line(twice,1,p) for p in phases])
+
+class Prices(unittest.IsolatedAsyncioTestCase):
+ def cases(self):
+    line=lambda code,qty,phase:{'code':code,'qty':qty,'basis':'Test','phase':phase}
+    basic=[line(c,1,'start') for c in ('MOB-LS','LOC-LS','ELEV-LS')]
+    for lines,want in (([*basic,line('SOLID4-LF',85,'start'),line('FRENCH-LF',95,'full')],['Fast fix','Full system']),
+                       ([line('ELEV-LS',1,'start'),line('MOB-LS',1,'full'),line('SOD-SF',200,'full')],['Site assessment','Full system']),
+                       ([line('ELEV-LS',1,'start')],['Site assessment','Full system']),
+                       ([*basic,line('FRENCH-LF',40,'start')],['Full job'])):
+        priced,amount=calculate(lines)
+        yield {**job,'rows':priced,'total':amount},want
+ async def test_pdf_email_page_and_crm_show_the_same_prices(self):
+    for sample,labels in self.cases():
+        flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+        flow.set=AsyncMock()
+        drawn,put=[],Page.put
+        def record(page,x,y,text,*args,**kw):
+            drawn.append(text);return put(page,x,y,text,*args,**kw)
+        with patch.object(Page,'put',record):await flow.process({**sample,'step':'render'})
+        done={**sample,**flow.set.await_args.kwargs}
+        shown=done['prices']
+        self.assertEqual(shown,prices(sample['rows']))
+        self.assertIn(shown['full'],(sample['total'],None))
+        self.assertEqual([a for a,_ in price_lines(shown)],labels)
+        with patch('field_flow.crm') as crm:await flow.sync(done)
+        self.assertEqual(crm.call_args.kwargs['info']['prices'],shown)
+        self.assertEqual(summary(done)['prices'],shown)
+        app=FastAPI();flow.jobs.find_one.return_value={**done,'status':'Delivered'}
+        app.include_router(routes(flow))
+        with patch.dict(os.environ,{'LEAD_FORWARD_SECRET':'x'*32}):page=TestClient(app).get(flow.link(done).split('.app/api')[1]).text
+        email=letter(done,'https://example.org')
+        amounts=[text for _,text in price_lines(shown) if text!='After review']
+        self.assertTrue(amounts)
+        for text in amounts:
+            self.assertIn(text,drawn)
+            self.assertIn(text,page)
+            self.assertIn(text,email)
+ def test_new_price_drops_the_old_ones(self):
+    self.assertIsNone(summary({**job,'status':'Queued','pdf':None,'prices':{'first':1}})['prices'])
+ def test_letter_greets_people_by_name(self):
+    for name,hello in (('Pat Example','Hi Pat,'),('Pat & Sam Example','Hi Pat & Sam Example,'),('','Hi,')):
+        self.assertTrue(letter({**job,'answers':{**doc,'name':name}},'').startswith(hello+'\n'))
+ async def test_emailing_unreviewed_estimates_is_off_until_switched_on(self):
+    on={'FG_EMAIL_UNREVIEWED':'1'}
+    for env,change,step in (({},{},'review'),(on,{},'deliver'),({**on,'FG_REVIEW_ALL':'1'},{},'review'),(on,{'hold':True},'review'),(on,{'redraw':LAYOUT},'review'),
+                            (on,{'flags':['Check proposed wording']},'review'),(on,{'flags':['Confirm recipient']},'review')):
+        flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+        flow.set=AsyncMock()
+        with patch.dict(os.environ,env):await flow.process({**job,'flags':['Check the drawn work and lengths on the map'],**change,'step':'render'})
+        self.assertEqual(flow.set.await_args.args[1],step,(env,change))
+    self.assertEqual(flow.set.await_args.kwargs['approval_mode'],'Review')
+ async def test_an_unreviewed_send_still_checks_the_person(self):
+    for env,state,sent in (({},doc,0),({'FG_EMAIL_UNREVIEWED':'1'},doc,1),({'FG_EMAIL_UNREVIEWED':'1'},{**doc,'email':'other@example.org'},0)):
+        flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock(),flow_blocks=AsyncMock()),None,'','')
+        flow.set=AsyncMock();flow.send=AsyncMock(return_value='m')
+        flow.jobs.find_one.return_value=None;flow.db.flow_blocks.find_one.return_value=None
+        with patch.dict(os.environ,env),patch('field_flow.crm',return_value=state):
+            await flow.process({**job,'flags':['Check the drawn work and lengths on the map'],'pdf':b'%PDF','step':'deliver'})
+        self.assertEqual(flow.send.await_count,sent)
 
 class Pipeline(unittest.IsolatedAsyncioTestCase):
  async def test_simulation(self):

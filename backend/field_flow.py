@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 import requests
 from PIL import Image, ImageOps
+from estimate_pdf import dollars, prices
 from field_quote import assess, BOOK, money, pdf, RATES
 from lead_pages import DEFAULT_URL, FIELDS
 
@@ -13,6 +14,44 @@ DAY=86400
 LAYOUT='branded-4'
 # Drafts from before this layout were often priced for a check alone. This once, plan and price them again.
 REPLAN=True
+SUBJECT='Your FloGuard drainage estimate'
+# These hold an estimate even when new ones are emailed without review: no price, unsafe wording or the wrong person.
+NEVER_UNREVIEWED={'Check quantities and bundled items','Check proposed wording','Confirm recipient','Confirm job address'}
+def unreviewed():
+    """Off unless the owner turns it on. New estimates are then emailed before anyone has checked them."""
+    return os.getenv('FG_EMAIL_UNREVIEWED')=='1' and os.getenv('FG_REVIEW_ALL')!='1'
+def needs_review(flags):
+    return bool(NEVER_UNREVIEWED&set(flags) if unreviewed() else flags)
+def letter(j,link):
+    """The email a customer gets with their estimate. Its prices are the ones on the PDF."""
+    name=' '.join(str(j['answers'].get('name') or '').split())
+    if not re.search(r'&|,| and ',name,re.I):name=name.split(' ')[0]
+    p=j.get('prices') or prices(j['rows'])
+    first,full=dollars(p['first']),p['full'] and dollars(p['full'])
+    if j.get('plan',{}).get('budget_only'):
+        cost=f'Based on what you told us, the budget is about {dollars(j["total"])}. We haven\u2019t checked the site or where the water can go yet, so treat it as a price guide.'
+    elif not full:
+        cost=f'The first step is a site assessment at {first}, to find where the water is coming from. If it needs a repair, we\u2019ll price that separately once we know the cause.'
+    elif full==first:
+        cost=f'The whole job comes to {full}.'
+    elif p['first_label']=='Fast fix':
+        cost=f'The fast fix comes to {first}. The full system comes to {full}, and that includes the fast fix. You may only need the first part.'
+    else:
+        cost=f'The site assessment comes to {first}. If it shows you need the repairs, the full price is {full}, and that includes the assessment.'
+    return (f'Hi {name},' if name else 'Hi,')+f'''
+
+Thanks for telling us about the water at your place. Your estimate is attached, with a plan of what we\u2019d do and why.
+
+{cost}
+
+These are early numbers from maps and what you told us. We\u2019ll walk the property with you for free and confirm the price before you decide anything.
+
+You can look it over and pick a time for the visit here: {link}
+
+If something looks wrong, just reply and tell us.
+
+FloGuard
+(386) 259-0023'''
 def key(s): return hashlib.sha256(s.encode()).hexdigest()
 def encode(data): return base64.b64encode(data).decode()
 def secret(): return os.getenv('LEAD_FORWARD_SECRET','').strip()
@@ -86,6 +125,7 @@ class Flow:
     async def sync(self,j):
         info={k:j[k] for k in ['status','date','total','flags','delivered','opened','accepted','booking','rate_version','sent','tracking','approval_mode','map_source','map_reason'] if k in j}
         info['version']=j['_id']
+        if j.get('pdf') and j.get('prices'):info['prices']=j['prices']
         try:await crm('record',lead_id=j['lead'],info=info)
         except ProviderError as exc:
             # Only the CRM's own answer counts: a 404 from a broken deploy must not end a live estimate.
@@ -187,7 +227,7 @@ class Flow:
             rows,total,flags=assess(d,j['geo'],plan,state)
             if d.get('photos') and not j['images']:flags.append('Customer photos unavailable')
             # A redraw that is priced again drops its old PDF, so a new price can never go out with it.
-            stale={'pdf':None} if j.get('replan') else {}
+            stale={'pdf':None,'prices':None} if j.get('replan') else {}
             return await self.set(j,'visual',plan=plan,rows=rows,total=total,flags=flags,status='Pricing complete',**stale)
         if step=='visual':
             creds=os.getenv('HF_CREDENTIALS')
@@ -219,9 +259,9 @@ class Flow:
             return await self.set(j,'render',visual='Concept unavailable')
         if step=='render':
             content=await asyncio.to_thread(pdf,j)
-            hold=bool(j['flags']) or bool(j.get('redraw')) or bool(j.get('hold')) or os.getenv('FG_REVIEW_ALL')=='1'
-            mode='Review' if hold else ('Automatic pricing only' if j['plan'].get('budget_only') else 'Automatic verified scope')
-            await self.set(j,'review' if hold else 'deliver',pdf=content,layout=LAYOUT,approval_mode=mode,status='Review required' if hold else 'PDF saved',
+            hold=needs_review(j['flags']) or bool(j.get('redraw')) or bool(j.get('hold')) or os.getenv('FG_REVIEW_ALL')=='1'
+            mode='Review' if hold else 'Emailed without review' if j['flags'] else ('Automatic pricing only' if j['plan'].get('budget_only') else 'Automatic verified scope')
+            await self.set(j,'review' if hold else 'deliver',pdf=content,prices=prices(j['rows']) if j['rows'] else None,layout=LAYOUT,approval_mode=mode,status='Review required' if hold else 'PDF saved',
                            notify_owner=hold and not j.get('redraw'))
             await self.jobs.update_one({'_id':v},{'$unset':{'images':'','geo.aerial':'','concept':''}})
             return
@@ -234,16 +274,12 @@ class Flow:
                 return await self.set(j,'done',status='Opted out',stop=True)
             current=await self.jobs.find_one({'_id':v},{'stop':1,'step':1,'superseded':1})
             if current and (current.get('stop') or current.get('superseded') or current.get('step')!='deliver'):return
-            if not j.get('approved') and (os.getenv('FG_REVIEW_ALL')=='1' or j.get('flags') or
+            if not j.get('approved') and (os.getenv('FG_REVIEW_ALL')=='1' or needs_review(j.get('flags') or []) or
                     address(state.get('address'))!=address(d.get('address')) or j.get('rate_hash')!=BOOK['sha256']):
                 return await self.set(j,'review',status='Review required',notify_owner=True)
             if not j.get('approved') and await self.jobs.find_one({'lead':j['lead'],'_id':{'$ne':v},'mail':{'$exists':True},'created':{'$gte':now()-DAY}}):
                 return await self.set(j,'review',status='Review required',flags=['Another estimate was recently sent'])
-            text=('Thanks for completing your FloGuard assessment. Your preliminary budget is '+money(j['total'])+
-                  '. The attached PDF outlines the work and estimated quantities. Final scope and pricing require a free on-site walkthrough.\n\nReview your estimate and request a visit: '+self.link(j))
-            if j.get('plan',{}).get('budget_only'):
-                text='Pricing illustration only. Site and outlet are unverified.\n\n'+text
-            mail=await self.send(d['email'],'Your FloGuard preliminary drainage estimate',text,v,j['pdf'])
+            mail=await self.send(d['email'],SUBJECT,letter(j,self.link(j)),v,j['pdf'])
             return await self.set(j,'track',60,mail=mail,status='Submitted to email provider',tracking='Accepted by Resend',sent=now())
         if step=='track':
             return await self.track(j)
