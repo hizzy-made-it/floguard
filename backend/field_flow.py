@@ -44,7 +44,7 @@ Thanks for telling us about the water at your place. Your estimate is attached, 
 
 {cost}
 
-These are early numbers from maps and what you told us. We\u2019ll walk the property with you for free and confirm the price before you decide anything.
+These are early numbers from maps and what you told us. We\u2019ll walk the property with you and confirm the price before you decide anything.
 
 You can look it over and pick a time for the visit here: {link}
 
