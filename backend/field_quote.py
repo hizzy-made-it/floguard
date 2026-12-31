@@ -50,7 +50,7 @@ def measured_budget(doc,geo,rows):
     if not re.fullmatch(r'single[- ]family(?: home)?',str(doc.get('property_type','')),re.I):return False
     if not doc.get('damages') or any(str(x).lower() not in ('none','none yet') for x in doc['damages']):return False
     if not doc.get('existing_drainage') or any(str(x).lower()!='none' for x in doc['existing_drainage']):return False
-    return {r['code']:r['qty'] for r in rows}=={'MOB-LS':1,'LOC-LS':1,'ELEV-LS':1,'FRENCH-LF':int(lengths[0])}
+    return len(rows)==4 and {r['code']:r['qty'] for r in rows}=={'MOB-LS':1,'LOC-LS':1,'ELEV-LS':1,'FRENCH-LF':int(lengths[0])}
 
 BRAND_LIMITS={'title':40,'start_note':45,'full_note':45,'intro':340,'told_us':140,'found':240,'found_note':170,'callout_title':45,
               'callout':300,'steps':290,'changes':80,'storm':90,'excluded':220}

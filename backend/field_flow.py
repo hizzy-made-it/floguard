@@ -173,7 +173,9 @@ class Flow:
                 plan['lines']=[{**{k:r[k] for k in ('code','qty','basis')},'phase':r.get('phase') or phases.get(r['code'])} for r in j['rows']]
             rows,total,flags=assess(d,j['geo'],plan,state)
             if d.get('photos') and not j['images']:flags.append('Customer photos unavailable')
-            return await self.set(j,'visual',plan=plan,rows=rows,total=total,flags=flags,status='Pricing complete')
+            # A redraw that is priced again drops its old PDF, so a new price can never go out with it.
+            stale={'pdf':None} if j.get('replan') else {}
+            return await self.set(j,'visual',plan=plan,rows=rows,total=total,flags=flags,status='Pricing complete',**stale)
         if step=='visual':
             creds=os.getenv('HF_CREDENTIALS')
             if j.get('plan',{}).get('budget_only'):return await self.set(j,'render',visual='Pricing only, site unverified')

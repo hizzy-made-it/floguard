@@ -1,7 +1,7 @@
 import asyncio, base64, io, os, unittest
 from unittest.mock import AsyncMock, patch
 from PIL import Image
-from field_quote import BOOK, RATES, assess, calculate, pdf
+from field_quote import BOOK, RATES, assess, calculate, measured_budget, pdf
 from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint
 from estimate_map import check_map, drawn_feet, survey, work_map
 from estimate_pdf import Page, content, stages, work_rows
@@ -41,6 +41,14 @@ class Pricing(unittest.TestCase):
         with self.assertRaises(ValueError):calculate([{'code':'CV-EA','qty':q}])
     self.assertTrue(assess(doc,{},plan,doc)[2])
     self.assertTrue(assess(doc,geo,plan,{'email':'wrong'})[2])
+ def test_budget_exception_takes_one_drain_length(self):
+    asked={'message':'50 ft French drain. Open access. Gravity outlet to lower lawn on the same lot.','property_type':'Single-family home','damages':['None'],'existing_drainage':['None']}
+    away={'verified':False,'reason':'parcel unavailable'}
+    basic=[{'code':c,'qty':1} for c in ('MOB-LS','LOC-LS','ELEV-LS')]
+    once,_=calculate(basic+[{'code':'FRENCH-LF','qty':50}])
+    twice,_=calculate(basic+[{'code':'FRENCH-LF','qty':20,'phase':'start'},{'code':'FRENCH-LF','qty':50,'phase':'full'}])
+    self.assertTrue(measured_budget(asked,away,once))
+    self.assertFalse(measured_budget(asked,away,twice))
  def test_pdf(self):
     self.assertTrue(pdf(job).startswith(b'%PDF'))
  def test_header_and_footer_on_every_page(self):
@@ -242,6 +250,7 @@ class Review(unittest.IsolatedAsyncioTestCase):
         await flow.process({**draft,'step':'poll','response':'resp_mock','started':0})
     result=flow.set.await_args.kwargs
     self.assertEqual(result['total'],total)
+    self.assertNotIn('pdf',result)
     self.assertEqual([(r['code'],r['qty']) for r in result['rows']],[(r['code'],r['qty']) for r in rows])
     await flow.process({**draft,**result,'flags':[],'step':'render'})
     self.assertEqual(flow.set.await_args.args[1],'review')
@@ -254,6 +263,8 @@ class Review(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(seen['start']['lines'])
         await flow.process({**draft,'replan':True,'step':'poll','response':'msgbatch_mock','started':0})
     again=flow.set.await_args.kwargs
+    # The old PDF shows the old price, so it goes until the new one is drawn.
+    self.assertIn('pdf',again);self.assertIsNone(again['pdf'])
     self.assertEqual([(r['code'],r['qty']) for r in again['rows']],[('MOB-LS',1),('FRENCH-LF',900)])
     await flow.process({**draft,**again,'replan':True,'flags':[],'step':'render'})
     self.assertEqual(flow.set.await_args.args[1],'review')
