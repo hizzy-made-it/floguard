@@ -2,7 +2,7 @@ import asyncio, base64, io, os, unittest
 from unittest.mock import AsyncMock, patch
 from PIL import Image
 from field_quote import BOOK, RATES, assess, calculate, measured_budget, pdf
-from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint, letter
+from field_flow import kept_lines, LAYOUT, Flow, ProviderError, lead_fingerprint, letter
 from estimate_map import check_map, drawn_feet, survey, work_map
 from estimate_pdf import Page, content, price_lines, prices, stages, work_rows
 from field_inbox import OWN, STOP, inbound, voice, voice_text
@@ -51,6 +51,21 @@ class Pricing(unittest.TestCase):
     self.assertFalse(measured_budget(asked,away,twice))
  def test_pdf(self):
     self.assertTrue(pdf(job).startswith(b'%PDF'))
+ def test_the_town_is_named_once(self):
+    for address,town,want in (('12 Example Trail, New Smyrna FL. 32168, New Smyrna','New Smyrna Beach',('12 Example Trail','New Smyrna Beach, FL 32168')),
+                              ('12 Example St, D, DeLand','DeLand',('12 Example St','D, DeLand')),('12 DeLand Ave, DeLand, FL','DeLand',('12 DeLand Ave','DeLand')),
+                              ('12 Example Ave, St Example','St. Example',('12 Example Ave','St. Example')),
+                              ('12 Example Ct, Port Orange, FL','Port Orange',('12 Example Ct','Port Orange')),('12 Example Dr','Ormond Beach',('12 Example Dr','Ormond Beach')),
+                              ('12 Example Ave, Unit 4, DeLand','DeLand',('12 Example Ave','Unit 4, DeLand')),('12 EXAMPLE CIR PORT ORANGE FL 32128','Port Orange',('12 EXAMPLE CIR PORT ORANGE FL 32128','')),
+                              ('12 Example Ave, DeLand, FL','',('12 Example Ave','DeLand, FL'))):
+        page=content({**job,'answers':{**doc,'address':address,'location':town}})
+        self.assertEqual((page['street'],page['rest']),want)
+ def test_a_question_in_the_callout_keeps_its_own_mark(self):
+    for title,want in (('Why check first?','Why check first?'),('Why levels come first.','Why levels come first.')):
+        put,seen=Page.put,[]
+        with patch.object(Page,'put',lambda self,x,y,text,*a,**k:(seen.append(text),put(self,x,y,text,*a,**k))[1]):
+            pdf({**job,'plan':{**plan,'brand':{**brand,'callout_title':title}}})
+        self.assertIn(want,seen)
  def test_header_and_footer_on_every_page(self):
     long={**job,'plan':{**plan,'brand':brand},'concept':geo['aerial']}
     codes=[c for c in RATES if c not in ('PUMP-EA','SUMPB-EA','CV-EA','TRENCH-LF','STONE57-CY','FABRIC-SY','PERF4-LF')]
@@ -77,6 +92,10 @@ class Pricing(unittest.TestCase):
         self.assertTrue(start)
         self.assertEqual(sum(r['extended'] for r in start+full),amount)
         self.assertEqual(sorted(r['code'] for r in start+full),sorted(r['code'] for r in priced))
+        # A redraw fills in missing stages without moving either price.
+        redrawn,_=calculate(kept_lines(priced))
+        self.assertEqual(prices(redrawn),prices(priced))
+        self.assertTrue(all(r['phase'] for r in redrawn))
  def test_one_job_has_one_price(self):
     priced,_=calculate([{'code':c,'qty':1,'basis':'Test','phase':'start'} for c in ['MOB-LS','LOC-LS','ELEV-LS','FRENCH-LF']])
     start,full,kind=stages(priced,{})
@@ -295,7 +314,7 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
     safe={**plan,'lines':plan['lines'][:3]}
     import json
     async def service(op,**kw):
-        return {'state':doc,'map':geo,'start':{'id':'resp_mock'},'poll':{'text':json.dumps(safe)}}[op]
+        return {'state':doc,'map':{**geo,'grid':{'nx':16,'ny':12,'z':[5+i/100 for i in range(192)]}},'start':{'id':'resp_mock'},'poll':{'text':json.dumps(safe)}}[op]
     j={**job,'step':'prepare'}
     with patch.dict(os.environ,{'RESEND_API_KEY':'test'}),patch('field_flow.crm',side_effect=service),patch('field_flow.http',return_value={'id':'email-id','last_event':'delivered'}):
         for step in ['astra','poll','visual','render','review','track','follow']:
@@ -347,10 +366,12 @@ class Review(unittest.IsolatedAsyncioTestCase):
     draft={**job,'redraw':True,'images':[]}
     with patch('field_flow.crm',side_effect=service):
         await flow.process({**draft,'step':'astra'})
-        self.assertEqual(seen['start']['lines'],[{'code':r['code'],'qty':r['qty'],'phase':None} for r in rows])
+        self.assertEqual(seen['start']['lines'],[{k:r[k] for k in ('code','qty','phase')} for r in kept_lines(rows)])
+        self.assertTrue(all(l['phase'] for l in seen['start']['lines']))
         await flow.process({**draft,'step':'poll','response':'resp_mock','started':0})
     result=flow.set.await_args.kwargs
     self.assertEqual(result['total'],total)
+    self.assertEqual(prices(result['rows']),prices(rows))
     self.assertNotIn('pdf',result)
     self.assertEqual([(r['code'],r['qty']) for r in result['rows']],[(r['code'],r['qty']) for r in rows])
     await flow.process({**draft,**result,'flags':[],'step':'render'})
@@ -379,17 +400,27 @@ class Review(unittest.IsolatedAsyncioTestCase):
             await flow.process({**job,'step':'poll','response':answer,'started':time.time()-hours*3600})
             self.assertEqual(flow.set.await_args.args[1],step)
  async def test_a_map_service_that_is_down_gets_more_time(self):
-    for reason,tries in (('elevation unavailable',6),('parcel unavailable',2),('multiple parcels or units',0)):
+    for reason,tries in (('elevation unavailable',6),('parcel unavailable',2),('multiple parcels or units',0),(None,4)):
         flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
         flow.set=AsyncMock();flow.jobs.count_documents.return_value=0
-        with patch('field_flow.crm',return_value={'verified':False,'reason':reason}):
+        with patch('field_flow.crm',return_value={'verified':not reason,'reason':reason}):
             for attempt in range(tries+1):
-                await flow.process({**job,'step':'prepare','map_attempt':attempt})
+                await flow.process({**job,'geo':None,'step':'prepare','map_attempt':attempt})
                 self.assertEqual(flow.set.await_args.args[1],'prepare' if attempt<tries else 'astra',(reason,attempt))
+ async def test_a_lot_found_once_is_kept_while_its_colors_are_asked_for(self):
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.set=AsyncMock();flow.jobs.count_documents.return_value=0
+    found={'verified':True,'source':'Volusia County','aerial':geo['aerial']}
+    with patch('field_flow.crm',return_value=dict(found)):
+        await flow.process({**job,'geo':None,'step':'prepare'})
+    self.assertEqual((flow.set.await_args.args[1],flow.set.await_args.kwargs['geo']['verified'],flow.set.await_args.kwargs['map_reason']),('prepare',True,'height colors unavailable'))
+    with patch('field_flow.crm',return_value={'verified':False,'reason':'elevation unavailable'}):
+        await flow.process({**job,'geo':dict(found),'step':'prepare','map_attempt':4})
+    self.assertEqual((flow.set.await_args.args[1],flow.set.await_args.kwargs['geo']['verified']),('astra',True))
  async def test_reviewers_see_which_lot_was_used(self):
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
     flow.set=AsyncMock();flow.jobs.count_documents.return_value=0
-    with patch('field_flow.crm',return_value={'verified':True,'source':'Volusia County','matched':'12 EXAMPLE TR, ORMOND BEACH'}):
+    with patch('field_flow.crm',return_value={'verified':True,'source':'Volusia County','matched':'12 EXAMPLE TR, ORMOND BEACH','grid':{'nx':1}}):
         await flow.process({**job,'step':'prepare'})
     self.assertEqual(flow.set.await_args.kwargs['map_source'],'Volusia County, 12 EXAMPLE TR, ORMOND BEACH')
  async def test_held_estimate_waits(self):
@@ -425,7 +456,7 @@ class Review(unittest.IsolatedAsyncioTestCase):
  async def test_failed_estimate_can_be_tried_again(self):
     failed={'_id':'v1','lead':'1234','step':'review','status':'Review required','flags':['The estimate was not written: claude_429']}
     old={**failed,'pdf':b'%PDF','layout':'old'}
-    for j,again in ((failed,True),(old,True),({**failed,'pdf':None},True),({**old,'layout':LAYOUT},False),({**old,'layout':LAYOUT,'map_reason':'elevation unavailable'},True),({**failed,'mail':'m'},False),
+    for j,again in ((failed,True),(old,True),({**failed,'pdf':None},True),({**old,'layout':LAYOUT},True),({**failed,'mail':'m'},False),
                     ({**failed,'stop':True},False),({**failed,'superseded':True},False),({**failed,'step':'poll'},False)):
         self.assertEqual(summary(j)['retry'],again,j)
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')

@@ -135,7 +135,7 @@ export async function handlePreliminary(req,res,b){
    if(b.op==='check'){
     // Reading the model proves the key works, without writing anything.
     const ai=claude(), r=ai?await ai.models.retrieve(claudeModel).catch(e=>({error:'claude_'+(e.status||e.name)})):await openai('models/'+model);
-    return json(res,200,{model:r.id||r.error,layout:'branded-4'});
+    return json(res,200,{model:r.id||r.error,layout:'branded-5'});
    }
    if(b.op==='map') return json(res,200,await map(b));
    if(b.op==='start') return json(res,200,await analyze(b));

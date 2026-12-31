@@ -34,7 +34,7 @@ test('Claude writes in the background once a key is set, and the old writer unti
  t.after(()=>server.close());
  process.env.ANTHROPIC_API_KEY='test';process.env.ANTHROPIC_BASE_URL='http://127.0.0.1:'+server.address().port;
  t.after(()=>{delete process.env.ANTHROPIC_API_KEY;delete process.env.ANTHROPIC_BASE_URL;});
- assert.deepEqual((await call({op:'check'})).body,{model:'claude-opus-5-6',layout:'branded-4'});
+ assert.deepEqual((await call({op:'check'})).body,{model:'claude-opus-5-6',layout:'branded-5'});
  const start=await call({op:'start',answers,items,map:{verified:false},images:['data:image/jpeg;base64,/9j/','https://example.com/x.jpg']});
  assert.deepEqual(start.body,{id:'msgbatch_test1'});
  const {params}=seen.at(-1).body.requests[0];
