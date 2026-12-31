@@ -4,13 +4,56 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 import requests
 from PIL import Image, ImageOps
+from estimate_pdf import dollars, prices
 from field_quote import assess, BOOK, money, pdf, RATES
 from lead_pages import DEFAULT_URL, FIELDS
 
 log=logging.getLogger('fieldflow')
 ROOT='https://api-production-7170c0a5.up.railway.app/api/flow'
 DAY=86400
-LAYOUT='branded-3'
+LAYOUT='branded-4'
+# Drafts from before this layout were often priced for a check alone. This once, plan and price them again.
+REPLAN=True
+SUBJECT='Your FloGuard drainage estimate'
+# These hold an estimate even when new ones are emailed without review: no price, unsafe wording or the wrong person.
+NEVER_UNREVIEWED={'Check quantities and bundled items','Check proposed wording','Confirm recipient','Confirm job address'}
+def unreviewed():
+    """Off unless the owner turns it on. New estimates are then emailed before anyone has checked them."""
+    return os.getenv('FG_EMAIL_UNREVIEWED')=='1' and os.getenv('FG_REVIEW_ALL')!='1'
+def needs_review(flags):
+    return bool(NEVER_UNREVIEWED&set(flags) if unreviewed() else flags)
+def letter(j,link):
+    """The email a customer gets with their estimate. Its prices are the ones on the PDF."""
+    name=' '.join(str(j['answers'].get('name') or '').split())
+    if not re.search(r'&|,| and ',name,re.I):name=name.split(' ')[0]
+    p=j.get('prices') or prices(j['rows'])
+    first,full=dollars(p['first']),p['full'] and dollars(p['full'])
+    if j.get('plan',{}).get('budget_only'):
+        cost=f'Based on what you told us, the budget is about {dollars(j["total"])}. We haven\u2019t checked the site or where the water can go yet, so treat it as a price guide.'
+    elif not full:
+        cost=f'The first step is a site assessment at {first}, to find where the water is coming from. If it needs a repair, we\u2019ll price that separately once we know the cause.'
+    elif full==first:
+        cost=f'The whole job comes to {full}.'
+    elif p['first_label']=='Fast fix':
+        cost=f'The fast fix comes to {first}. The full system comes to {full}, and that includes the fast fix. You may only need the first part.'
+    else:
+        cost=f'The site assessment comes to {first}. If it shows you need the repairs, the full price is {full}, and that includes the assessment.'
+    opening=('Here\u2019s an updated version of your drainage estimate. It replaces the one we sent you before.' if j.get('beside') else
+             'Thanks for telling us about the water at your place. Your estimate is attached, with a plan of what we\u2019d do and why.')
+    return (f'Hi {name},' if name else 'Hi,')+f'''
+
+{opening}
+
+{cost}
+
+These are early numbers from maps and what you told us. We\u2019ll walk the property with you and confirm the price before you decide anything.
+
+You can look it over and pick a time for the visit here: {link}
+
+If something looks wrong, just reply and tell us.
+
+FloGuard
+(386) 259-0023'''
 def key(s): return hashlib.sha256(s.encode()).hexdigest()
 def encode(data): return base64.b64encode(data).decode()
 def secret(): return os.getenv('LEAD_FORWARD_SECRET','').strip()
@@ -62,7 +105,7 @@ class Flow:
     def __init__(self,db,fetch_image,sender,reply):
         self.db=db; self.jobs=db.prelim_jobs; self.fetch_image=fetch_image
         self.sender=sender; self.reply=reply; self.model='checking'; self.inbox={}
-    async def enqueue(self,lead_id,d):
+    async def enqueue(self,lead_id,d,hold=False):
         data={k:d.get(k) for k in FIELDS}
         data['location']=data.get('location') or d.get('city','')
         version=key(lead_id+'|'+lead_fingerprint(data))
@@ -71,6 +114,7 @@ class Flow:
         job={'lead':lead_id,'answers':data,'keys':ids,'due':now(),'created':now(),
              'date':datetime.now(timezone.utc).date().isoformat(),'step':'prepare','status':'Queued',
              'rate_version':BOOK['version'],'rate_hash':BOOK['sha256'],'retry':0}
+        if hold:job['hold']=True
         result=await self.jobs.update_one({'_id':version},{'$setOnInsert':job},upsert=True)
         if result.upserted_id:
             await self.jobs.update_many({'lead':lead_id,'created':{'$lt':job['created']}},
@@ -81,8 +125,13 @@ class Flow:
         changes.update(step=step,retry=0,due=now()+delay,dirty=True)
         await self.jobs.update_one({'_id':j['_id'],'step':j['step']},{'$set':changes})
     async def sync(self,j):
+        if j.get('beside') and not j.get('approved'):
+            # The lead keeps showing the estimate its customer has until this one is approved.
+            await self.jobs.update_one({'_id':j['_id'],'status':j['status']},{'$unset':{'dirty':''}})
+            return
         info={k:j[k] for k in ['status','date','total','flags','delivered','opened','accepted','booking','rate_version','sent','tracking','approval_mode','map_source','map_reason'] if k in j}
         info['version']=j['_id']
+        if j.get('pdf') and j.get('prices'):info['prices']=j['prices']
         try:await crm('record',lead_id=j['lead'],info=info)
         except ProviderError as exc:
             # Only the CRM's own answer counts: a 404 from a broken deploy must not end a live estimate.
@@ -96,9 +145,40 @@ class Flow:
         """Give unsent drafts that wait for review the current design. Each is tried once per design, stays in review and emails no customer."""
         result=await self.jobs.update_many({'step':'review','pdf':{'$exists':True},'layout':{'$ne':LAYOUT},'mail':{'$exists':False},
             'stop':{'$ne':True},'superseded':{'$ne':True},'redraw':{'$ne':LAYOUT},'created':{'$gte':now()-30*DAY}},
-            {'$set':{'step':'prepare','redraw':LAYOUT,'due':now(),'retry':0,'map_attempt':0,'status':'Updating PDF design','dirty':True},
+            {'$set':{'step':'prepare','redraw':LAYOUT,'replan':REPLAN,'due':now(),'retry':0,'map_attempt':0,'status':'Updating PDF design','dirty':True},
              '$unset':{'response':'','hf_url':'','hf_started':''}})
         if result.modified_count:log.info('FG_REDRAW drafts=%s',result.modified_count)
+
+    @staticmethod
+    def can_retry(j):
+        """An unsent estimate that ended without a current PDF."""
+        return bool(j.get('step')=='review' and not j.get('mail') and not j.get('stop') and not j.get('superseded')
+                    and (not j.get('pdf') or j.get('layout')!=LAYOUT))
+    async def again(self,j):
+        """Start a failed estimate over. It is priced again, waits for review and emails no customer."""
+        if not self.can_retry(j):return False
+        result=await self.jobs.update_one({'_id':j['_id'],'step':'review','mail':{'$exists':False},'stop':{'$ne':True},'superseded':{'$ne':True}},
+            {'$set':{'step':'prepare','hold':True,'replan':True,'due':now(),'retry':0,'map_attempt':0,'flags':[],'status':'Queued','dirty':True},
+             '$unset':{'response':'','hf_url':'','hf_started':'','notify_owner':''}})
+        return bool(result.matched_count)
+
+    @staticmethod
+    def can_renew(j):
+        """A sent estimate in an older design, whose customer hasn't booked, declined or opted out."""
+        return bool(j.get('mail') and not j.get('superseded') and j.get('layout')!=LAYOUT
+                    and j.get('status') not in ('Walkthrough booked','Declined','Opted out'))
+    async def renew(self,j):
+        """Write a new version beside a sent estimate. The sent one and its page stay as they are until the new one is approved and emailed."""
+        if not self.can_renew(j):return None
+        version=key(j['_id']+'|'+LAYOUT)
+        await self.jobs.update_one({'_id':version},{'$setOnInsert':{**{k:j[k] for k in ('lead','answers','keys')},'beside':j['_id'],'hold':True,
+            'due':now(),'created':now(),'date':datetime.now(timezone.utc).date().isoformat(),'step':'prepare','status':'Queued',
+            'rate_version':BOOK['version'],'rate_hash':BOOK['sha256'],'retry':0}},upsert=True)
+        return version
+
+    @staticmethod
+    def priced(j):
+        return bool(j.get('redraw') and j.get('rows') and not j.get('replan'))
 
     async def process(self,j):
         d=j['answers']; step=j['step']; v=j['_id']
@@ -137,26 +217,38 @@ class Flow:
             images=['data:image/jpeg;base64,'+x for x in [g.get('aerial'),*j['images']] if x]
             while sum(map(len,images))>2900000:images.pop()
             items={k:r['label']+' ('+r['unit']+')' for k,r in RATES.items()}
-            ai=await crm('start',answers=facts,map={k:x for k,x in g.items() if k not in ['aerial','matched','grid']},items=items,images=images,
-                         lines=[{'code':r['code'],'qty':r['qty']} for r in j['rows']] if j.get('redraw') and j.get('rows') else None)
+            site={k:x for k,x in g.items() if k not in ['aerial','matched','grid','spots']}
+            if g.get('boundary'):
+                # The writer places work in percent from the top left of the aerial. The map counts up from the bottom.
+                site['boundary']=[[round(u*100,1),round(100-v*100,1)] for u,v in g['boundary']]
+            if g.get('grid'):
+                n=g['grid']['nx']
+                site['heights']={'note':'Ground height in feet. Rows run north to south, each from west to east, evenly over the aerial.',
+                                 'rows':[[round(z,1) for z in g['grid']['z'][i:i+n]] for i in range(0,len(g['grid']['z']),n)]}
+            ai=await crm('start',answers=facts,map=site,items=items,images=images,
+                         lines=[{'code':r['code'],'qty':r['qty'],'phase':r.get('phase')} for r in j['rows']] if self.priced(j) else None)
             if not ai.get('id'):
-                return await self.set(j,'review',status='Review required',flags=['Astra unavailable: '+str(ai.get('error'))[:70]],notify_owner=True)
-            return await self.set(j,'poll',15,response=ai['id'],started=now(),status='Astra processing')
+                return await self.set(j,'review',status='Review required',flags=['Estimate writer unavailable: '+str(ai.get('error'))[:70]],notify_owner=True)
+            return await self.set(j,'poll',15,response=ai['id'],started=now(),status='Writing the estimate')
         if step=='poll':
             r=await crm('poll',id=j['response'])
-            if r.get('status') in ['queued','in_progress'] and now()-j['started']<1800:
-                return await self.set(j,'poll',15)
+            # Claude's background jobs usually end within an hour.
+            batch=j['response'].startswith('msgbatch_')
+            if r.get('status') in ['queued','in_progress'] and now()-j['started']<(21600 if batch else 1800):
+                return await self.set(j,'poll',60 if batch else 15)
             if not r.get('text'):
-                return await self.set(j,'review',status='Review required',flags=['No completed Astra response'])
+                return await self.set(j,'review',status='Review required',flags=['The estimate was not written: '+str(r.get('error') or 'no answer')[:70]],notify_owner=True)
             plan=json.loads(r['text'])
             state=await crm('state',lead_id=j['lead'])
-            if j.get('redraw') and j.get('rows'):
+            if self.priced(j):
                 # A new design never changes what was already priced.
                 phases={l.get('code'):l.get('phase') for l in plan.get('lines',[])}
-                plan['lines']=[{**{k:r[k] for k in ('code','qty','basis')},'phase':phases.get(r['code'])} for r in j['rows']]
+                plan['lines']=[{**{k:r[k] for k in ('code','qty','basis')},'phase':r.get('phase') or phases.get(r['code'])} for r in j['rows']]
             rows,total,flags=assess(d,j['geo'],plan,state)
             if d.get('photos') and not j['images']:flags.append('Customer photos unavailable')
-            return await self.set(j,'visual',plan=plan,rows=rows,total=total,flags=flags,status='Pricing complete')
+            # A redraw that is priced again drops its old PDF, so a new price can never go out with it.
+            stale={'pdf':None,'prices':None} if j.get('replan') else {}
+            return await self.set(j,'visual',plan=plan,rows=rows,total=total,flags=flags,status='Pricing complete',**stale)
         if step=='visual':
             creds=os.getenv('HF_CREDENTIALS')
             if j.get('plan',{}).get('budget_only'):return await self.set(j,'render',visual='Pricing only, site unverified')
@@ -187,9 +279,9 @@ class Flow:
             return await self.set(j,'render',visual='Concept unavailable')
         if step=='render':
             content=await asyncio.to_thread(pdf,j)
-            hold=bool(j['flags']) or bool(j.get('redraw')) or os.getenv('FG_REVIEW_ALL')=='1'
-            mode='Review' if hold else ('Automatic pricing only' if j['plan'].get('budget_only') else 'Automatic verified scope')
-            await self.set(j,'review' if hold else 'deliver',pdf=content,layout=LAYOUT,approval_mode=mode,status='Review required' if hold else 'PDF saved',
+            hold=needs_review(j['flags']) or bool(j.get('redraw')) or bool(j.get('hold')) or os.getenv('FG_REVIEW_ALL')=='1'
+            mode='Review' if hold else 'Emailed without review' if j['flags'] else ('Automatic pricing only' if j['plan'].get('budget_only') else 'Automatic verified scope')
+            await self.set(j,'review' if hold else 'deliver',pdf=content,prices=prices(j['rows']) if j['rows'] else None,layout=LAYOUT,approval_mode=mode,status='Review required' if hold else 'PDF saved',
                            notify_owner=hold and not j.get('redraw'))
             await self.jobs.update_one({'_id':v},{'$unset':{'images':'','geo.aerial':'','concept':''}})
             return
@@ -202,16 +294,14 @@ class Flow:
                 return await self.set(j,'done',status='Opted out',stop=True)
             current=await self.jobs.find_one({'_id':v},{'stop':1,'step':1,'superseded':1})
             if current and (current.get('stop') or current.get('superseded') or current.get('step')!='deliver'):return
-            if not j.get('approved') and (os.getenv('FG_REVIEW_ALL')=='1' or j.get('flags') or
+            if not j.get('approved') and (os.getenv('FG_REVIEW_ALL')=='1' or needs_review(j.get('flags') or []) or
                     address(state.get('address'))!=address(d.get('address')) or j.get('rate_hash')!=BOOK['sha256']):
                 return await self.set(j,'review',status='Review required',notify_owner=True)
             if not j.get('approved') and await self.jobs.find_one({'lead':j['lead'],'_id':{'$ne':v},'mail':{'$exists':True},'created':{'$gte':now()-DAY}}):
                 return await self.set(j,'review',status='Review required',flags=['Another estimate was recently sent'])
-            text=('Thanks for completing your FloGuard assessment. Your preliminary budget is '+money(j['total'])+
-                  '. The attached PDF outlines the work and estimated quantities. Final scope and pricing require a free on-site walkthrough.\n\nReview your estimate and request a visit: '+self.link(j))
-            if j.get('plan',{}).get('budget_only'):
-                text='Pricing illustration only. Site and outlet are unverified.\n\n'+text
-            mail=await self.send(d['email'],'Your FloGuard preliminary drainage estimate',text,v,j['pdf'])
+            mail=await self.send(d['email'],SUBJECT,letter(j,self.link(j)),v,j['pdf'])
+            if j.get('beside'):
+                await self.jobs.update_one({'_id':j['beside']},{'$set':{'superseded':True,'stop':True}})
             return await self.set(j,'track',60,mail=mail,status='Submitted to email provider',tracking='Accepted by Resend',sent=now())
         if step=='track':
             return await self.track(j)

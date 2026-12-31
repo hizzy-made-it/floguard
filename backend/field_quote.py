@@ -4,20 +4,28 @@ import math
 import re
 from pathlib import Path
 from decimal import Decimal, ROUND_HALF_UP
+from estimate_map import drawn_feet, survey
 from estimate_pdf import render
 
 BOOK = json.loads(Path(__file__).with_name('volusia_rates.json').read_text())
 RATES = BOOK['rates']
 BUNDLES = {'SUMPSYS-EA': {'PUMP-EA','SUMPB-EA','CV-EA'},
            'FRENCH-LF': {'TRENCH-LF','STONE57-CY','FABRIC-SY','PERF4-LF'}}
+# Which priced lengths a drawn run belongs to.
+DRAWN = {'drain': ('FRENCH-LF','TRENCH-LF'), 'pipe': ('SOLID4-LF','DISCH2-LF'), 'channel': ('CHANNEL-LF',), 'grade': ('GRADE-LF','SWALE-LF')}
 def calculate(lines):
-    rows, used = [], set()
+    rows, used, placed = [], set(), set()
     for l in lines:
         code = l['code']
-        if code in used or code not in RATES:
-            raise ValueError('Duplicate or unknown item')
-        used.add(code)
+        if code not in RATES:
+            raise ValueError('Unknown item')
         rate = RATES[code]
+        # The full system can add more pipe or sod to the first step. A lump sum is charged once.
+        place = (code, None if rate['unit']=='LS' else l.get('phase'))
+        if place in placed:
+            raise ValueError('Duplicate item')
+        placed.add(place)
+        used.add(code)
         q = Decimal(str(l['qty']))
         if not q.is_finite() or not 0 < q <= 10000 or q.as_tuple().exponent < -2:
             raise ValueError('Invalid quantity')
@@ -42,7 +50,7 @@ def measured_budget(doc,geo,rows):
     if not re.fullmatch(r'single[- ]family(?: home)?',str(doc.get('property_type','')),re.I):return False
     if not doc.get('damages') or any(str(x).lower() not in ('none','none yet') for x in doc['damages']):return False
     if not doc.get('existing_drainage') or any(str(x).lower()!='none' for x in doc['existing_drainage']):return False
-    return {r['code']:r['qty'] for r in rows}=={'MOB-LS':1,'LOC-LS':1,'ELEV-LS':1,'FRENCH-LF':int(lengths[0])}
+    return len(rows)==4 and {r['code']:r['qty'] for r in rows}=={'MOB-LS':1,'LOC-LS':1,'ELEV-LS':1,'FRENCH-LF':int(lengths[0])}
 
 BRAND_LIMITS={'title':40,'start_note':45,'full_note':45,'intro':340,'told_us':140,'found':240,'found_note':170,'callout_title':45,
               'callout':300,'steps':290,'changes':80,'storm':90,'excluded':220}
@@ -52,6 +60,24 @@ def brand_text(brand):
     for name,value in (brand or {}).items():
         for item in value if isinstance(value,list) else [value]:
             yield name,' '.join(str(item.get(k,'')) for k in ('title','body')) if isinstance(item,dict) else str(item or '')
+
+def check_drawing(geo, plan, rows):
+    """Keep the spots and marks that sit on the lot. Lengths read from a map always wait for a person."""
+    asked = len(plan.get('marks') or []) if geo.get('verified') else 0
+    plan['spots'], plan['marks'] = survey(geo, plan.get('spots'), plan.get('marks'))
+    if not geo.get('verified'):
+        return []
+    if not plan['marks']:
+        return ['No work could be drawn on the map']
+    flags = ['Check the drawn work and lengths on the map']
+    if len(plan['marks']) < asked:
+        flags.append('Some drawn work fell outside the lot and was left off')
+    for kind, codes in DRAWN.items():
+        drawn = sum(drawn_feet(geo, m['points']) for m in plan['marks'] if m['kind']==kind)
+        priced = sum(r['qty'] for r in rows if r['code'] in codes)
+        if drawn > priced*1.1+2:
+            flags.append(f'The map shows about {drawn:.0f} ft of {kind} but {priced:g} ft is priced')
+    return flags
 
 def assess(doc, geo, plan, state):
     flags = list(plan.get('flags') or [])
@@ -79,6 +105,7 @@ def assess(doc, geo, plan, state):
     if any(re.search(r'https?://|www\.|\$|\bguarantee[d]?\b',text,re.I) for text in
            [str(plan.get(k,'')) for k in ['summary','plan','assumptions']]+[text for _,text in brand_text(plan.get('brand'))]):
         flags.append('Check proposed wording')
+    flags += check_drawing(geo, plan, rows)
     if total>1200000: flags.append('Review high-value estimate')
     if not state.get('email') or state['email'].lower().strip()!=doc.get('email','').lower().strip():
         flags.append('Confirm recipient')

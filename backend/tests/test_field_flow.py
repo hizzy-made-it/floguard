@@ -1,11 +1,12 @@
 import asyncio, base64, io, os, unittest
 from unittest.mock import AsyncMock, patch
 from PIL import Image
-from field_quote import BOOK, RATES, assess, calculate, pdf
-from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint
-from estimate_pdf import Page, content, stages
+from field_quote import BOOK, RATES, assess, calculate, measured_budget, pdf
+from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint, letter
+from estimate_map import check_map, drawn_feet, survey, work_map
+from estimate_pdf import Page, content, price_lines, prices, stages, work_rows
 from field_inbox import OWN, STOP, inbound, voice, voice_text
-from field_routes import microsoft_scope, routes
+from field_routes import microsoft_scope, owner_note, routes, summary
 from types import SimpleNamespace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -28,7 +29,8 @@ rows,total,flags=assess(doc,geo,plan,doc)
 job={'_id':'abcd123456789abc','lead':'1234','geo':geo,'answers':doc,'rows':rows,'plan':plan,'total':total,'date':'2026-12-16','rate_hash':BOOK['sha256'],'step':'deliver','keys':[],'flags':[]}
 class Pricing(unittest.TestCase):
  def test_workbook(self):
-    self.assertEqual(len(RATES),30)
+    self.assertEqual(len(RATES),31)
+    self.assertEqual([c for c,r in RATES.items() if not r['cell']],['CHANNEL-LF'])
     self.assertEqual(RATES['SUMPSYS-EA']['cents'],118500)
     self.assertEqual(total,875500)
     self.assertIn('Trade or permit review',flags)
@@ -39,6 +41,14 @@ class Pricing(unittest.TestCase):
         with self.assertRaises(ValueError):calculate([{'code':'CV-EA','qty':q}])
     self.assertTrue(assess(doc,{},plan,doc)[2])
     self.assertTrue(assess(doc,geo,plan,{'email':'wrong'})[2])
+ def test_budget_exception_takes_one_drain_length(self):
+    asked={'message':'50 ft French drain. Open access. Gravity outlet to lower lawn on the same lot.','property_type':'Single-family home','damages':['None'],'existing_drainage':['None']}
+    away={'verified':False,'reason':'parcel unavailable'}
+    basic=[{'code':c,'qty':1} for c in ('MOB-LS','LOC-LS','ELEV-LS')]
+    once,_=calculate(basic+[{'code':'FRENCH-LF','qty':50}])
+    twice,_=calculate(basic+[{'code':'FRENCH-LF','qty':20,'phase':'start'},{'code':'FRENCH-LF','qty':50,'phase':'full'}])
+    self.assertTrue(measured_budget(asked,away,once))
+    self.assertFalse(measured_budget(asked,away,twice))
  def test_pdf(self):
     self.assertTrue(pdf(job).startswith(b'%PDF'))
  def test_header_and_footer_on_every_page(self):
@@ -118,6 +128,161 @@ class Pricing(unittest.TestCase):
     self.assertEqual(client.get('/flow/proposal/1/wrong').status_code,404)
     self.assertEqual(client.post('/flow/twilio',data={}).status_code,401)
 
+class Drawing(unittest.TestCase):
+ site={**geo,'width_ft':200,'boundary':[[.1,.1],[.9,.1],[.9,.9],[.1,.9]],'grid':{'nx':2,'ny':2,'z':[12,12,10,10]}}
+ def test_keeps_what_is_on_the_lot(self):
+    at=lambda x,y:{'x':x,'y':y}
+    spots,marks=survey(self.site,[{'name':n,**at(50,y)} for n,y in [('Rear yard',20),('Patio',50),('Front lawn',80),('Road',97)]],
+        [{'kind':'drain','label':'Check drain route','points':[at(20,20),at(20,80)]},{'kind':'drain','label':'Off the lot','points':[at(20,20),at(2,20)]},
+         {'kind':'check','label':'Check the $ corner','points':[at(30,30)]},{'kind':'channel','label':'One point','points':[at(30,30)]}])
+    # North is up, so the first row of heights is the rear yard.
+    self.assertEqual([(s['name'],s['z']) for s in spots],[('Rear yard',12),('Patio',11),('Front lawn',10)])
+    self.assertEqual([m['label'] for m in marks],['Check drain route','Check the corner'])
+    # 60% of a picture that is 400 high for 700 wide, at 200 ft across.
+    self.assertAlmostEqual(drawn_feet(self.site,marks[0]['points']),200*.6*400/700,places=1)
+    self.assertEqual(survey({**self.site,'verified':False},[],[]),([],[]))
+ def test_long_price_lists_share_lines_and_keep_the_sum(self):
+    codes=[('MOB-LS',1),('LOC-LS',1),('FRENCH-LF',110),('CO-EA',2),('SUMPSYS-EA',2),('ALARM-EA',2),('GFCI-LS',1),('SOLID4-LF',100),('POPUP-EA',2),('HAUL-CY',9),('SOD-SF',430),('BED-LS',1)]
+    priced,amount=calculate([{'code':c,'qty':q,'basis':'Test','phase':'full'} for c,q in codes])
+    lines=work_rows(priced)
+    self.assertEqual(sum(cents for _,cents in lines),amount)
+    self.assertLessEqual(len(lines),7)
+    self.assertIn('Haul excess soil (~9 cu yd) and restore sod (~430 sq ft)',[text for text,_ in lines])
+    self.assertIn('Sump basin and pump (2), high-water alarm (2) and GFCI circuit',[text for text,_ in lines])
+    short=work_rows([r for r in priced if r['code'] in ('SOLID4-LF','POPUP-EA')])
+    self.assertEqual(len(short),2)
+ def test_drops_a_run_that_leaves_a_notched_lot(self):
+    lot={**self.site,'boundary':[[.1,.1],[.9,.1],[.9,.9],[.6,.9],[.6,.3],[.4,.3],[.4,.9],[.1,.9]]}
+    runs=[{'kind':'pipe','label':label,'points':[{'x':x,'y':y} for x,y in at]} for label,at in
+          [('Across the notch',[(20,20),(80,20)]),('Around it',[(20,20),(20,80),(80,80),(80,20)])]]
+    self.assertEqual([m['label'] for m in survey(lot,[],runs)[1]],['Around it'])
+ def test_drops_a_run_across_a_narrow_notch(self):
+    lot={**self.site,'boundary':[[.1,.1],[.9,.1],[.9,.9],[.4825,.9],[.4825,.3],[.4425,.3],[.4425,.9],[.1,.9]]}
+    run=[{'kind':'pipe','label':'Pipe','points':[{'x':20,'y':20},{'x':80,'y':20}]}]
+    self.assertEqual(survey(lot,[],run)[1],[])
+    self.assertEqual(len(survey(self.site,[],run)[1]),1)
+ def test_both_maps_use_the_same_spots(self):
+    spots=[{'name':n,'u':.4,'v':v,'z':10.4} for n,v in (('Front bed',.2),('Patio',.5),('Rear yard',.8))]
+    seen=[]
+    def draws(geo,*rest):
+        seen.append(rest[0] if rest else geo['spots']);return check_map(self.site)
+    with patch('estimate_pdf.ground_map',side_effect=draws),patch('estimate_pdf.check_map',side_effect=draws):
+        pdf({**job,'geo':{**self.site,'spots':[{'name':'Old spot','u':.5,'v':.5,'z':11}]},'plan':{**plan,'brand':brand,'marks':[],'spots':spots}})
+    self.assertEqual(seen,[spots,spots])
+ def test_flags_a_run_longer_than_its_price(self):
+    marks=[{'kind':'drain','label':'French drain','points':[{'x':20,'y':20},{'x':20,'y':80}]}]
+    for feet,more in ((40,1),(80,0)):
+        drawn={**plan,'marks':marks,'lines':[{'code':'FRENCH-LF','qty':feet,'basis':'Test'}]}
+        flags=assess(doc,self.site,drawn,doc)[2]
+        self.assertIn('Check the drawn work and lengths on the map',flags)
+        self.assertEqual(sum('is priced' in f for f in flags),more)
+ def test_map_and_page_use_the_drawing(self):
+    marks=[{'kind':k,'label':k.title(),'points':p} for k,p in [('drain',[[.2,.2],[.2,.8]]),('pipe',[[.3,.3],[.6,.3],[.6,.6]]),('channel',[[.4,.5],[.5,.5]]),
+                                                             ('grade',[[.5,.2],[.8,.2]]),('check',[[.7,.7]]),('outlet',[[.3,.15]])]]
+    drawn={**job,'geo':self.site,'plan':{**plan,'brand':brand,'marks':marks,'spots':[{'name':'Front bed','u':.4,'v':.2,'z':10.4}]}}
+    self.assertEqual([s['name'] for s in content(drawn)['spots']],['Front bed'])
+    self.assertIn('route allowances',content(drawn)['check_caption'])
+    self.assertNotEqual(work_map(self.site,marks).read(),check_map(self.site).read())
+    self.assertTrue(pdf(drawn).startswith(b'%PDF'))
+ def test_same_item_in_both_stages(self):
+    line=lambda code,qty,phase:{'code':code,'qty':qty,'basis':'Test','phase':phase}
+    priced,amount=calculate([line('MOB-LS',1,'start'),line('LOC-LS',1,'start'),line('ELEV-LS',1,'start'),line('SOLID4-LF',85,'start'),line('SOLID4-LF',30,'full'),line('FRENCH-LF',95,'full')])
+    start,full,kind=stages(priced,{})
+    self.assertEqual(([r['qty'] for r in start],[r['qty'] for r in full],kind),([1,1,1,85],[30,95],'fast_fix'))
+    self.assertEqual(sum(r['extended'] for r in start+full),amount)
+    self.assertEqual([w for w,_ in work_rows(start)][0],'Site setup, utility coordination and laser level checks')
+    for twice in ('MOB-LS','SOLID4-LF'):
+        phases=('start','full') if twice=='MOB-LS' else ('start','start')
+        with self.assertRaises(ValueError):calculate([line(twice,1,p) for p in phases])
+
+class Prices(unittest.IsolatedAsyncioTestCase):
+ def cases(self):
+    line=lambda code,qty,phase:{'code':code,'qty':qty,'basis':'Test','phase':phase}
+    basic=[line(c,1,'start') for c in ('MOB-LS','LOC-LS','ELEV-LS')]
+    for lines,want in (([*basic,line('SOLID4-LF',85,'start'),line('FRENCH-LF',95,'full')],['Fast fix','Full system']),
+                       ([line('ELEV-LS',1,'start'),line('MOB-LS',1,'full'),line('SOD-SF',200,'full')],['Site assessment','Full system']),
+                       ([line('ELEV-LS',1,'start')],['Site assessment','Full system']),
+                       ([*basic,line('FRENCH-LF',40,'start')],['Full job'])):
+        priced,amount=calculate(lines)
+        yield {**job,'rows':priced,'total':amount},want
+ async def test_pdf_email_page_and_crm_show_the_same_prices(self):
+    for sample,labels in self.cases():
+        flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+        flow.set=AsyncMock()
+        drawn,put=[],Page.put
+        def record(page,x,y,text,*args,**kw):
+            drawn.append(text);return put(page,x,y,text,*args,**kw)
+        with patch.object(Page,'put',record):await flow.process({**sample,'step':'render'})
+        done={**sample,**flow.set.await_args.kwargs}
+        shown=done['prices']
+        self.assertEqual(shown,prices(sample['rows']))
+        self.assertIn(shown['full'],(sample['total'],None))
+        self.assertEqual([a for a,_ in price_lines(shown)],labels)
+        with patch('field_flow.crm') as crm:await flow.sync(done)
+        self.assertEqual(crm.call_args.kwargs['info']['prices'],shown)
+        self.assertEqual(summary(done)['prices'],shown)
+        app=FastAPI();flow.jobs.find_one.return_value={**done,'status':'Delivered'}
+        app.include_router(routes(flow))
+        with patch.dict(os.environ,{'LEAD_FORWARD_SECRET':'x'*32}):page=TestClient(app).get(flow.link(done).split('.app/api')[1]).text
+        email=letter(done,'https://example.org')
+        amounts=[text for _,text in price_lines(shown) if text!='After review']
+        self.assertTrue(amounts)
+        for text in amounts:
+            self.assertIn(text,drawn)
+            self.assertIn(text,page)
+            self.assertIn(text,email)
+ def test_new_price_drops_the_old_ones(self):
+    self.assertIsNone(summary({**job,'status':'Queued','pdf':None,'prices':{'first':1}})['prices'])
+ def test_letter_greets_people_by_name(self):
+    for name,hello in (('Pat Example','Hi Pat,'),('Pat & Sam Example','Hi Pat & Sam Example,'),('','Hi,')):
+        self.assertTrue(letter({**job,'answers':{**doc,'name':name}},'').startswith(hello+'\n'))
+ async def test_emailing_unreviewed_estimates_is_off_until_switched_on(self):
+    on={'FG_EMAIL_UNREVIEWED':'1'}
+    for env,change,step in (({},{},'review'),(on,{},'deliver'),({**on,'FG_REVIEW_ALL':'1'},{},'review'),(on,{'hold':True},'review'),(on,{'redraw':LAYOUT},'review'),
+                            (on,{'flags':['Check proposed wording']},'review'),(on,{'flags':['Confirm recipient']},'review')):
+        flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+        flow.set=AsyncMock()
+        with patch.dict(os.environ,env):await flow.process({**job,'flags':['Check the drawn work and lengths on the map'],**change,'step':'render'})
+        self.assertEqual(flow.set.await_args.args[1],step,(env,change))
+    self.assertEqual(flow.set.await_args.kwargs['approval_mode'],'Review')
+ async def test_an_unreviewed_send_still_checks_the_person(self):
+    for env,state,sent in (({},doc,0),({'FG_EMAIL_UNREVIEWED':'1'},doc,1),({'FG_EMAIL_UNREVIEWED':'1'},{**doc,'email':'other@example.org'},0)):
+        flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock(),flow_blocks=AsyncMock()),None,'','')
+        flow.set=AsyncMock();flow.send=AsyncMock(return_value='m')
+        flow.jobs.find_one.return_value=None;flow.db.flow_blocks.find_one.return_value=None
+        with patch.dict(os.environ,env),patch('field_flow.crm',return_value=state):
+            await flow.process({**job,'flags':['Check the drawn work and lengths on the map'],'pdf':b'%PDF','step':'deliver'})
+        self.assertEqual(flow.send.await_count,sent)
+
+class Renew(unittest.IsolatedAsyncioTestCase):
+ sent={**job,'mail':'m1','sent':1,'status':'Customer replied','stop':True,'step':'done','pdf':b'%PDF'}
+ async def test_only_a_sent_older_estimate_gets_a_new_version(self):
+    for change,want in (({},True),({'layout':LAYOUT},False),({'mail':None},False),({'superseded':True},False),({'status':'Declined'},False)):
+        self.assertEqual(summary({**self.sent,**change})['renew'],want,change)
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    version=await flow.renew(self.sent)
+    flow.jobs.update_many.assert_not_awaited()
+    where,change=flow.jobs.update_one.await_args.args
+    self.assertNotEqual(version,self.sent['_id'])
+    self.assertEqual((where,set(change)),({'_id':version},{'$setOnInsert'}))
+    new=change['$setOnInsert']
+    self.assertEqual((new['beside'],new['hold'],new['lead'],'stop' in new,'mail' in new),(self.sent['_id'],True,job['lead'],False,False))
+ async def test_the_sent_one_stays_until_the_new_one_is_emailed(self):
+    new={**job,'_id':'new','beside':'old','hold':True,'status':'Review required','pdf':b'%PDF','stop':False}
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock(),flow_blocks=AsyncMock()),None,'','')
+    flow.send=AsyncMock(return_value='m2');flow.jobs.find_one.return_value=None;flow.db.flow_blocks.find_one.return_value=None
+    with patch('field_flow.crm',return_value=doc) as crm:
+        await flow.sync(new)
+        crm.assert_not_called()
+        await flow.process({**new,'step':'render'})
+        self.assertEqual(flow.jobs.update_one.await_args_list[1].args[1]['$set']['step'],'review')
+        flow.jobs.update_one.reset_mock()
+        await flow.process({**new,'step':'deliver','approved':'Test'})
+        flow.jobs.update_one.assert_any_await({'_id':'old'},{'$set':{'superseded':True,'stop':True}})
+        await flow.sync({**new,'approved':'Test'})
+        self.assertEqual(crm.call_args.args,('record',))
+    self.assertIn('It replaces the one we sent you before',flow.send.await_args.args[2])
+
 class Pipeline(unittest.IsolatedAsyncioTestCase):
  async def test_simulation(self):
     db=SimpleNamespace(prelim_jobs=AsyncMock(),flow_blocks=AsyncMock())
@@ -133,7 +298,11 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
         return {'state':doc,'map':geo,'start':{'id':'resp_mock'},'poll':{'text':json.dumps(safe)}}[op]
     j={**job,'step':'prepare'}
     with patch.dict(os.environ,{'RESEND_API_KEY':'test'}),patch('field_flow.crm',side_effect=service),patch('field_flow.http',return_value={'id':'email-id','last_event':'delivered'}):
-        for step in ['astra','poll','visual','render','deliver','track','follow']:
+        for step in ['astra','poll','visual','render','review','track','follow']:
+            if j['step']=='review':
+                # Lengths read from a map wait for a person, however simple the job.
+                self.assertEqual((flow.send.await_count,len(j['flags'])),(0,1))
+                j={**j,'step':'deliver','approved':'Test'}
             await flow.process(j)
             # A confirmed receipt moves the job straight from track to follow.
             changes=db.prelim_jobs.update_one.await_args.args[1]['$set'] if j['step']=='track' else {**flow.set.await_args.kwargs,'step':flow.set.await_args.args[1]}
@@ -178,16 +347,50 @@ class Review(unittest.IsolatedAsyncioTestCase):
     draft={**job,'redraw':True,'images':[]}
     with patch('field_flow.crm',side_effect=service):
         await flow.process({**draft,'step':'astra'})
-        self.assertEqual(seen['start']['lines'],[{'code':r['code'],'qty':r['qty']} for r in rows])
+        self.assertEqual(seen['start']['lines'],[{'code':r['code'],'qty':r['qty'],'phase':None} for r in rows])
         await flow.process({**draft,'step':'poll','response':'resp_mock','started':0})
     result=flow.set.await_args.kwargs
     self.assertEqual(result['total'],total)
+    self.assertNotIn('pdf',result)
     self.assertEqual([(r['code'],r['qty']) for r in result['rows']],[(r['code'],r['qty']) for r in rows])
     await flow.process({**draft,**result,'flags':[],'step':'render'})
     self.assertEqual(flow.set.await_args.args[1],'review')
     self.assertEqual(flow.set.await_args.kwargs['layout'],LAYOUT)
     self.assertFalse(flow.set.await_args.kwargs['notify_owner'])
     flow.send.assert_not_awaited()
+    # A draft marked for a new plan is priced again, and still waits.
+    with patch('field_flow.crm',side_effect=service):
+        await flow.process({**draft,'replan':True,'step':'astra'})
+        self.assertIsNone(seen['start']['lines'])
+        await flow.process({**draft,'replan':True,'step':'poll','response':'msgbatch_mock','started':0})
+    again=flow.set.await_args.kwargs
+    # The old PDF shows the old price, so it goes until the new one is drawn.
+    self.assertIn('pdf',again);self.assertIsNone(again['pdf'])
+    self.assertEqual([(r['code'],r['qty']) for r in again['rows']],[('MOB-LS',1),('FRENCH-LF',900)])
+    await flow.process({**draft,**again,'replan':True,'flags':[],'step':'render'})
+    self.assertEqual(flow.set.await_args.args[1],'review')
+    flow.send.assert_not_awaited()
+ async def test_long_wait_for_a_background_answer(self):
+    import time
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.set=AsyncMock()
+    with patch('field_flow.crm',return_value={'status':'in_progress'}):
+        for answer,hours,step in [('resp_a',1,'review'),('msgbatch_a',1,'poll'),('msgbatch_a',7,'review')]:
+            await flow.process({**job,'step':'poll','response':answer,'started':time.time()-hours*3600})
+            self.assertEqual(flow.set.await_args.args[1],step)
+ async def test_held_estimate_waits(self):
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.set=AsyncMock()
+    await flow.process({**job,'step':'render','hold':True})
+    self.assertEqual(flow.set.await_args.args[1],'review')
+ async def test_heights_reach_the_writer(self):
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.set=AsyncMock()
+    with patch('field_flow.crm',return_value={'id':'resp_mock'}) as crm:
+        await flow.process({**job,'step':'astra','images':[],'geo':{**geo,'boundary':[[.1,.2],[.9,.2],[.9,.7]],'grid':{'nx':3,'ny':2,'z':[1,2,3,4.04,5,6]}}})
+    self.assertEqual(crm.call_args.kwargs['map']['boundary'],[[10.0,80.0],[90.0,80.0],[90.0,30.0]])
+    self.assertEqual(crm.call_args.kwargs['map']['heights']['rows'],[[1,2,3],[4,5,6]])
+    self.assertNotIn('grid',crm.call_args.kwargs['map'])
  async def test_removed_lead_ends_its_estimate(self):
     flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
     draft=job|{'status':'Review required'}
@@ -205,6 +408,25 @@ class Review(unittest.IsolatedAsyncioTestCase):
     await flow.redraw_drafts()
     query=flow.jobs.update_many.await_args.args[0]
     self.assertEqual((query['step'],query['mail'],query['redraw'],query['layout']),('review',{'$exists':False},{'$ne':LAYOUT},{'$ne':LAYOUT}))
+ async def test_failed_estimate_can_be_tried_again(self):
+    failed={'_id':'v1','lead':'1234','step':'review','status':'Review required','flags':['The estimate was not written: claude_429']}
+    old={**failed,'pdf':b'%PDF','layout':'old'}
+    for j,again in ((failed,True),(old,True),({**failed,'pdf':None},True),({**old,'layout':LAYOUT},False),({**failed,'mail':'m'},False),
+                    ({**failed,'stop':True},False),({**failed,'superseded':True},False),({**failed,'step':'poll'},False)):
+        self.assertEqual(summary(j)['retry'],again,j)
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.jobs.update_one.return_value=SimpleNamespace(matched_count=1)
+    self.assertTrue(await flow.again(old))
+    query,change=flow.jobs.update_one.await_args.args
+    self.assertEqual((query['_id'],query['step'],query['mail']),('v1','review',{'$exists':False}))
+    self.assertEqual((change['$set']['step'],change['$set']['hold'],change['$set']['replan'],change['$set']['flags']),('prepare',True,True,[]))
+    self.assertIn('response',change['$unset'])
+    flow.jobs.update_one.reset_mock()
+    self.assertFalse(await flow.again({**failed,'mail':'m'}))
+    flow.jobs.update_one.assert_not_awaited()
+ def test_owner_note_without_contact_details(self):
+    note=owner_note({'answers':{'name':None,'email':None},'lead':'1234'})
+    self.assertIn('No email',note);self.assertIn('lead=1234',note)
  def test_crm_reports_the_same_layout(self):
     # The worker redraws waiting drafts only when the CRM reports this layout.
     crm=os.path.join(os.path.dirname(__file__),'../../floguard-crm/server/lib/preliminary.js')

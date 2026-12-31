@@ -2,14 +2,21 @@ import asyncio, base64, hashlib, hmac, html, logging, os, re, secrets
 from datetime import datetime, timezone
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse, Response, RedirectResponse
-from field_flow import Flow, LAYOUT, ROOT, now, sig, secret, key, money, crm, encode, DAY
+from estimate_pdf import price_lines
+from field_flow import Flow, LAYOUT, ROOT, SUBJECT, now, sig, secret, key, money, crm, encode, DAY
 import field_calendar
 from field_inbox import inbound, reminders, poll
 
 log=logging.getLogger('fieldroutes')
 NO_CACHE={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}
 def summary(j):
-    return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved','sent','tracking','approval_mode','map_source','map_reason'] if k in j},'pdf':bool(j.get('pdf'))}
+    return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved','sent','tracking','approval_mode','map_source','map_reason','beside'] if k in j},'prices':j.get('prices') if j.get('pdf') else None,'pdf':bool(j.get('pdf')),'retry':Flow.can_retry(j),'renew':Flow.can_renew(j)}
+
+def owner_note(event):
+    # Older leads can lack a name or an email. One gap must not block every later alert.
+    a=event['answers']
+    return ((a.get('name') or 'No name')+' • '+(a.get('email') or 'No email')+'\nPreferred time: '+(event.get('booking') or '')+
+            '\nhttps://crm.floguardfl.com/crm/?lead='+event['lead'])
 
 class HideAuthQuery(logging.Filter):
     def filter(self,record):
@@ -116,6 +123,10 @@ def routes(flow):
         if op=='enqueue':
             a=b['answers']
             return {'version':await flow.enqueue(lead,{**(a.get('quiz') or {}),**a})}
+        if op=='make':
+            # For older form leads that never had an estimate. It always waits for review.
+            if await jobs.find_one({'lead':lead},{'_id':1}):raise HTTPException(409)
+            return {'version':await flow.enqueue(lead,b['answers'],hold=True)}
         if op=='list':
             rows=await jobs.find({'lead':lead},{'images':0,'geo':0,'concept':0}).sort('created',-1).to_list(15)
             contact=await flow.db.form_requests.find_one({'lead':lead},sort=[('created',-1)])
@@ -126,6 +137,13 @@ def routes(flow):
         if not j:raise HTTPException(404)
         if op=='download' and j.get('pdf'):return {'pdf':encode(j['pdf'])}
         if j.get('superseded'):raise HTTPException(409)
+        if op=='retry':
+            if not await flow.again(j):raise HTTPException(409)
+            return {'ok':True}
+        if op=='renew':
+            version=await flow.renew(j)
+            if not version:raise HTTPException(409)
+            return {'version':version}
         actor=str(b.get('actor'))[:80]
         patch={'dirty':True,'updated_by':actor}
         if op in ('recheck','receipt') and j.get('mail') and not j.get('delivered') and j.get('status')!='Delivery failed':
@@ -187,7 +205,7 @@ def routes(flow):
         job=await jobs.find_one({'mail':mid},{'_id':1,'step':1,'stop':1,'status':1,'keys':1,'superseded':1,'delivered':1})
         if not job:
             # A fast provider may notify before send() has persisted the message ID.
-            if data.get('subject')=='Your FloGuard preliminary drainage estimate' and abs(now()-int(stamp))<120:
+            if data.get('subject')==SUBJECT and abs(now()-int(stamp))<120:
                 raise HTTPException(503,'Receipt not linked yet')
             return {'ok':True}
         if job.get('status')=='Delivery failed' or (not failed and job.get('delivered')):return {'ok':True}
@@ -253,6 +271,8 @@ def routes(flow):
             await jobs.update_one({'_id':version,'opened':{'$exists':False}},{'$set':{'opened':now(),'dirty':True}})
             return Response(j['pdf'],media_type='application/pdf',headers={**NO_CACHE,'Content-Disposition':'inline; filename="FloGuard-estimate.pdf"'})
         title=html.escape(j['status'])
+        # An estimate from before both prices were kept shows its one total, as it was sent.
+        shown=''.join(f'<h2>{html.escape(a)}: {b}</h2>' for a,b in price_lines(j.get('prices'))) or f"<h2>{money(j['total'])}</h2>"
         schedule=os.getenv('FLOGUARD_BOOKING_URL','')
         calendar=('<p><a href="'+html.escape(schedule,quote=True)+'">Choose an appointment</a></p>' if schedule.startswith('https://') else '')
         if j.get('confirmed'):
@@ -269,7 +289,7 @@ def routes(flow):
             return HTMLResponse(f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>FloGuard</title><main style="max-width:560px;margin:10vh auto;font:18px system-ui;padding:24px"><h1>FloGuard</h1><p>{title} {when}</p><a href="?file=pdf">View preliminary estimate</a><p>Questions or changes? Call (386) 259-0023.</p></main>',headers=NO_CACHE)
         return HTMLResponse(f"""<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FloGuard | Preliminary estimate</title><style>body{{background:#eef6f5;color:#102d42;font:17px/1.5 system-ui;margin:6vh auto;padding:20px;max-width:580px}}main{{background:white;padding:30px;border-radius:14px}}button,input,a{{font:inherit;padding:12px;margin:6px 0;display:block;box-sizing:border-box;width:100%;border-radius:6px}}button,a{{background:#006f70;color:white;border:none;cursor:pointer;text-align:center}}input{{border:1px solid #799}}small{{color:#476375}}</style>
-<main><b>FloGuard</b><h1>Preliminary estimate</h1><h2>{money(j['total'])}</h2><p>{title}</p>
+<main><b>FloGuard</b><h1>Preliminary estimate</h1>{shown}<p>{title}</p>
 <a href="?file=pdf">View estimate PDF</a><p>Final scope and pricing require a free visit. Acknowledgment does not authorize work or take payment.</p>
 <form method="post"><button name="action" value="accept">Acknowledge budget</button></form>
 <h3>Schedule your free walkthrough</h3>{calendar}<form method="post"><label>Preferred day and time<input name="slot" required maxlength="140" placeholder="Thursday after 2 pm"></label><button name="action" value="book">Request a visit</button></form>
@@ -317,7 +337,7 @@ async def run(flow):
             if dirty:await flow.sync(dirty)
             event=await jobs.find_one({'notify_owner':True})
             if event:
-                await flow.send(flow.reply,'FloGuard | '+event['status'],event['answers']['name']+' • '+event['answers']['email']+'\nPreferred time: '+event.get('booking','')+'\nhttps://crm.floguardfl.com/crm/?lead='+event['lead'],key(event['_id']+event['status']+event.get('booking','')))
+                await flow.send(flow.reply,'FloGuard | '+event['status'],owner_note(event),key(event['_id']+event['status']+event.get('booking','')))
                 await jobs.update_one({'_id':event['_id'],'status':event['status']},{'$unset':{'notify_owner':''}})
             if j:continue
         except Exception as e:log.warning('FIELD_FLOW_WORKER %s',type(e).__name__)

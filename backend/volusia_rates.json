@@ -30,6 +30,13 @@
       "cell": "H8",
       "includes": "Laser-level shots at slab, grade, inlets; not a signed survey"
     },
+    "CHANNEL-LF": {
+      "label": "Channel drain across paving, with patching",
+      "unit": "LF",
+      "cents": 6500,
+      "cell": null,
+      "includes": "Saw cut, channel and grate, connection, patching. From a December 2026 estimate, not yet in the rate sheet"
+    },
     "GRADE-LF": {
       "label": "Grade pull-back at foundation, ~10 ft strip",
       "unit": "LF",
