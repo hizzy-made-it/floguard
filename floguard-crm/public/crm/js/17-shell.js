@@ -35,7 +35,7 @@
   if(!e.target.closest('button[data-p]')) return;
   syncNav();
   const main=document.getElementById('main');
-  if(main&&window.matchMedia('(max-width:820px)').matches) window.scrollTo({top:0});
+  if(main) main.scrollTop=0; // on a phone #main is what scrolls (css/phone-frame.css)
  });
  syncNav();
 

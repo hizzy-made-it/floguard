@@ -1,0 +1,43 @@
+/* ================= PHONE FRAME (js/25-phone-frame.js) =================
+ * On a phone the page itself never scrolls. The app fills the screen exactly: the top bar and the tab
+ * bar stay put, and only the space between them scrolls, up and down. Loaded last on purpose, so it has
+ * the final word on phone sizes. The same media query is in js/25-phone-frame.js: keep the two alike.
+ * --app-h is only set while the on-screen keyboard is open: it is the height left above the keyboard. */
+@media screen and (max-width:820px), screen and (max-height:560px) and (pointer:coarse){
+ html{height:100%;overflow:hidden;overscroll-behavior:none}
+ body{position:fixed;top:0;left:0;right:0;height:var(--app-h,100%);min-height:0;overflow:hidden;overscroll-behavior:none}
+ .app{height:100%;min-height:0;grid-template-rows:minmax(0,1fr) auto}
+ .main-col{height:100%;min-height:0;overflow:hidden}
+ .topbar{position:relative;top:auto;flex:none;height:calc(var(--topbar-h) + var(--safe-t));padding-top:var(--safe-t)}
+ .wrap{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ .bulk-bar{top:0}
+
+ /* everything that covers the screen covers the frame, so it stops at the keyboard too */
+ .drawer-bg,.lc,.est-bg,.fg-modal-bg,#loginGate,#usageLock{bottom:auto;height:var(--app-h,100%)}
+ .sidebar,.lc-panel{height:100%}
+ #loginGate{overscroll-behavior:contain}
+
+ /* iPhone Safari zooms the whole page in when a field with text under 16px is tapped, and stays there */
+ :where(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea){font-size:16px!important}
+ .leads-table .status-sel,.bd-card .bd-stage,.fchip.fc-stage select{font-size:16px!important}
+
+ /* keyboard open: the tab bar steps aside so what is being typed keeps the room */
+ .kb-open .tabbar{display:none}
+}
+@media screen and (max-width:820px){
+ .tabbar{position:relative;left:auto;right:auto;bottom:auto}
+ .wrap,:root[data-panel="fsi"] .wrap{padding-bottom:24px}
+ .fsi-mapcol{height:calc(100dvh - var(--topbar-h) - var(--safe-t) - var(--tabbar-h) - var(--safe-b) - 190px)}
+ .fg-modal{max-height:calc(var(--app-h,100dvh)*.92)}
+
+ /* Today: the name gets the row, with the time under it, so nothing is squeezed out on a narrow phone */
+ .today-strip .td-item{grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:0}
+ .today-strip .td-main{grid-column:1;grid-row:1}
+ .today-strip .td-due{grid-column:1;grid-row:2;text-align:left}
+ .today-strip .td-acts{grid-column:2;grid-row:1/3;flex-wrap:nowrap}
+ .td-badge{white-space:nowrap}
+}
+@media screen and (max-width:360px){
+ .td-head{gap:6px}
+ .td-head h2 .ic{display:none}
+}
