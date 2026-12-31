@@ -10,19 +10,20 @@
  let open=false, queued=false;
 
  function isField(el){ return !!el&&(el.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); }
+ // Someone who pinched in to read is looking around the page: never move their view.
+ function zoomed(){ return vv.scale>1.01; }
  function release(){
   if(!open) return;
   open=false;
   root.classList.remove('kb-open');
   root.style.removeProperty('--app-h');
-  window.scrollTo(0,0);
+  if(!zoomed()) window.scrollTo(0,0);
  }
  function fit(){
   queued=false;
   if(!phone.matches){ release(); return; }
-  // Someone who pinched in to read is looking around the page: leave their view alone.
-  if(vv.scale>1.01) return;
-  if(root.clientHeight-vv.height<KEYBOARD||!isField(document.activeElement)){ release(); return; }
+  if(root.clientHeight-vv.height*vv.scale<KEYBOARD||!isField(document.activeElement)){ release(); return; }
+  if(zoomed()) return;
   const h=Math.round(vv.height)+'px';
   if(!open||root.style.getPropertyValue('--app-h')!==h){
    open=true;

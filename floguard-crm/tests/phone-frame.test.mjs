@@ -57,6 +57,20 @@ test('Safari sliding the page again while typing is put back without moving the 
   assert.deepEqual(p.calls, ['scroll 0,0']);
 });
 
+test('closing the keyboard while pinched in gives the screen back and leaves the view where it is', () => {
+  const p = phone();
+  p.document.activeElement = p.field;
+  p.vv.height = 508;
+  p.fire('resize');
+  p.calls.length = 0;
+  Object.assign(p.vv, { height: 254, scale: 2, offsetTop: 90 }); // zoomed, keyboard still open
+  p.fire('resize');
+  assert.equal(p.vars['--app-h'], '508px');
+  p.vv.height = 422; // zoomed, keyboard gone
+  p.fire('resize');
+  assert.deepEqual([p.vars, p.classes.size, p.calls], [{}, 0, []]);
+});
+
 test('the browser bars, a pinch zoom and a desktop never change the frame', () => {
   const bars = phone();
   bars.document.activeElement = bars.field;
