@@ -593,7 +593,7 @@ def render(job, permit_cents):
     ground = check = concept = None
     if t['maps']:
         ground = ground_map(job['geo'], t['spots'])
-        check = work_map(job['geo'], t['marks']) if t['marks'] else check_map(job['geo'])
+        check = work_map(job['geo'], t['marks']) if t['marks'] else check_map({**job['geo'], 'spots': t['spots']})
     if job.get('concept') and not job['plan'].get('budget_only'):
         concept = io.BytesIO(base64.b64decode(job['concept']))
 

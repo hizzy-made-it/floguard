@@ -157,7 +157,7 @@ export async function handlePreliminary(req,res,b){
    const rows=await restPatch('leads',where+'&updated_at=eq.'+encodeURIComponent(l.updated_at),patch);
    return json(res,rows.length?200:409,{ok:!!rows.length});
   }
-  if(session && ['list','download','pause','approve','booked','decline','receipt','recheck','make'].includes(b.op)){
+  if(session && ['list','download','pause','approve','booked','decline','receipt','recheck','make','retry'].includes(b.op)){
    if(!['list','download','pause'].includes(b.op)){
     const user=(await loadUsers()).users.find(u=>String(u.id)===String(session.sub));
     if(!user || !(isAdminRole(user.role)||adminUsernameSet().has(user.username.toLowerCase()))) return json(res,403,{error:'Admin access required'});
@@ -166,7 +166,7 @@ export async function handlePreliminary(req,res,b){
     // Older form leads never had an estimate. An admin says what the customer reported, because the notes are ours, not theirs.
     const message=String(b.message||'').trim().slice(0,1500);
     if(!l.address||message.length<10) return json(res,400,{error:'An address and the reported problem are needed'});
-    const answers={name:l.name,email:l.email,phone:l.phone,address:l.address,location:l.city,message,source:'contact'};
+    const answers={name:l.name||'',email:l.email||'',phone:l.phone||'',address:l.address,location:l.city||'',message,source:'contact'};
     return json(res,200,await relay({op:'make',lead_id:l.id,answers}));
    }
    const result=await relay({op:b.op,lead_id:l.id,version:b.version,actor:session.u});

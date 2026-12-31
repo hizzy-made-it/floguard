@@ -104,6 +104,19 @@ class Flow:
         if result.modified_count:log.info('FG_REDRAW drafts=%s',result.modified_count)
 
     @staticmethod
+    def can_retry(j):
+        """An unsent estimate that ended without a current PDF."""
+        return bool(j.get('step')=='review' and not j.get('mail') and not j.get('stop') and not j.get('superseded')
+                    and (not j.get('pdf') or j.get('layout')!=LAYOUT))
+    async def again(self,j):
+        """Start a failed estimate over. It is priced again, waits for review and emails no customer."""
+        if not self.can_retry(j):return False
+        result=await self.jobs.update_one({'_id':j['_id'],'step':'review','mail':{'$exists':False},'stop':{'$ne':True},'superseded':{'$ne':True}},
+            {'$set':{'step':'prepare','hold':True,'replan':True,'due':now(),'retry':0,'map_attempt':0,'flags':[],'status':'Queued','dirty':True},
+             '$unset':{'response':'','hf_url':'','hf_started':'','notify_owner':''}})
+        return bool(result.matched_count)
+
+    @staticmethod
     def priced(j):
         return bool(j.get('redraw') and j.get('rows') and not j.get('replan'))
 

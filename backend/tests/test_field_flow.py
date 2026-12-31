@@ -6,7 +6,7 @@ from field_flow import LAYOUT, Flow, ProviderError, lead_fingerprint
 from estimate_map import check_map, drawn_feet, survey, work_map
 from estimate_pdf import Page, content, stages, work_rows
 from field_inbox import OWN, STOP, inbound, voice, voice_text
-from field_routes import microsoft_scope, routes
+from field_routes import microsoft_scope, owner_note, routes, summary
 from types import SimpleNamespace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -156,6 +156,19 @@ class Drawing(unittest.TestCase):
     runs=[{'kind':'pipe','label':label,'points':[{'x':x,'y':y} for x,y in at]} for label,at in
           [('Across the notch',[(20,20),(80,20)]),('Around it',[(20,20),(20,80),(80,80),(80,20)])]]
     self.assertEqual([m['label'] for m in survey(lot,[],runs)[1]],['Around it'])
+ def test_drops_a_run_across_a_narrow_notch(self):
+    lot={**self.site,'boundary':[[.1,.1],[.9,.1],[.9,.9],[.4825,.9],[.4825,.3],[.4425,.3],[.4425,.9],[.1,.9]]}
+    run=[{'kind':'pipe','label':'Pipe','points':[{'x':20,'y':20},{'x':80,'y':20}]}]
+    self.assertEqual(survey(lot,[],run)[1],[])
+    self.assertEqual(len(survey(self.site,[],run)[1]),1)
+ def test_both_maps_use_the_same_spots(self):
+    spots=[{'name':n,'u':.4,'v':v,'z':10.4} for n,v in (('Front bed',.2),('Patio',.5),('Rear yard',.8))]
+    seen=[]
+    def draws(geo,*rest):
+        seen.append(rest[0] if rest else geo['spots']);return check_map(self.site)
+    with patch('estimate_pdf.ground_map',side_effect=draws),patch('estimate_pdf.check_map',side_effect=draws):
+        pdf({**job,'geo':{**self.site,'spots':[{'name':'Old spot','u':.5,'v':.5,'z':11}]},'plan':{**plan,'brand':brand,'marks':[],'spots':spots}})
+    self.assertEqual(seen,[spots,spots])
  def test_flags_a_run_longer_than_its_price(self):
     marks=[{'kind':'drain','label':'French drain','points':[{'x':20,'y':20},{'x':20,'y':80}]}]
     for feet,more in ((40,1),(80,0)):
@@ -307,6 +320,25 @@ class Review(unittest.IsolatedAsyncioTestCase):
     await flow.redraw_drafts()
     query=flow.jobs.update_many.await_args.args[0]
     self.assertEqual((query['step'],query['mail'],query['redraw'],query['layout']),('review',{'$exists':False},{'$ne':LAYOUT},{'$ne':LAYOUT}))
+ async def test_failed_estimate_can_be_tried_again(self):
+    failed={'_id':'v1','lead':'1234','step':'review','status':'Review required','flags':['The estimate was not written: claude_429']}
+    old={**failed,'pdf':b'%PDF','layout':'old'}
+    for j,again in ((failed,True),(old,True),({**failed,'pdf':None},True),({**old,'layout':LAYOUT},False),({**failed,'mail':'m'},False),
+                    ({**failed,'stop':True},False),({**failed,'superseded':True},False),({**failed,'step':'poll'},False)):
+        self.assertEqual(summary(j)['retry'],again,j)
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    flow.jobs.update_one.return_value=SimpleNamespace(matched_count=1)
+    self.assertTrue(await flow.again(old))
+    query,change=flow.jobs.update_one.await_args.args
+    self.assertEqual((query['_id'],query['step'],query['mail']),('v1','review',{'$exists':False}))
+    self.assertEqual((change['$set']['step'],change['$set']['hold'],change['$set']['replan'],change['$set']['flags']),('prepare',True,True,[]))
+    self.assertIn('response',change['$unset'])
+    flow.jobs.update_one.reset_mock()
+    self.assertFalse(await flow.again({**failed,'mail':'m'}))
+    flow.jobs.update_one.assert_not_awaited()
+ def test_owner_note_without_contact_details(self):
+    note=owner_note({'answers':{'name':None,'email':None},'lead':'1234'})
+    self.assertIn('No email',note);self.assertIn('lead=1234',note)
  def test_crm_reports_the_same_layout(self):
     # The worker redraws waiting drafts only when the CRM reports this layout.
     crm=os.path.join(os.path.dirname(__file__),'../../floguard-crm/server/lib/preliminary.js')

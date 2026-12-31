@@ -36,6 +36,7 @@
     const controls=add(row,'div','','display:flex;flex-wrap:wrap;gap:6px');
     if(v.pdf)button(controls,'download','Download PDF',v._id);
     if(v.superseded)continue;
+    if(v.retry)button(controls,'retry','Try again',v._id);
     if(v.sent&&!v.delivered&&v.status!=='Delivery failed'){
       button(controls,'recheck','Check delivery',v._id);
       button(controls,'receipt','Record confirmed receipt',v._id);

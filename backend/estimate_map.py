@@ -1,6 +1,7 @@
 """Maps for the branded estimate: ground heights over the aerial, and the proposed work drawn on it."""
 import base64
 import io
+import math
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
@@ -57,8 +58,12 @@ def survey(geo, spots, marks):
         return ' '.join(str(text or '').replace('$', '').split())[:limit].strip()
     def stays(line):
         # Both ends of a segment can be on a lot with a notch in it while the middle is not.
-        return all(_inside(ring, x0 + (x1 - x0) * i / 24, y0 + (y1 - y0) * i / 24, tall)
-                   for (x0, y0), (x1, y1) in zip(line, line[1:]) for i in range(1, 24))
+        # Points sit closer together than the slack at the edge, so a narrow notch is seen too.
+        for (x0, y0), (x1, y1) in zip(line, line[1:]):
+            n = max(2, math.ceil(math.hypot(x1 - x0, (y1 - y0) * tall) / .003))
+            if not all(_inside(ring, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, tall) for i in range(1, n)):
+                return False
+        return True
     kept = []
     for spot in (spots or [])[:4]:
         at, name = place(spot), words(spot.get('name'), 18)

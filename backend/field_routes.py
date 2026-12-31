@@ -9,7 +9,13 @@ from field_inbox import inbound, reminders, poll
 log=logging.getLogger('fieldroutes')
 NO_CACHE={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}
 def summary(j):
-    return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved','sent','tracking','approval_mode','map_source','map_reason'] if k in j},'pdf':bool(j.get('pdf'))}
+    return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved','sent','tracking','approval_mode','map_source','map_reason'] if k in j},'pdf':bool(j.get('pdf')),'retry':Flow.can_retry(j)}
+
+def owner_note(event):
+    # Older leads can lack a name or an email. One gap must not block every later alert.
+    a=event['answers']
+    return ((a.get('name') or 'No name')+' • '+(a.get('email') or 'No email')+'\nPreferred time: '+(event.get('booking') or '')+
+            '\nhttps://crm.floguardfl.com/crm/?lead='+event['lead'])
 
 class HideAuthQuery(logging.Filter):
     def filter(self,record):
@@ -130,6 +136,9 @@ def routes(flow):
         if not j:raise HTTPException(404)
         if op=='download' and j.get('pdf'):return {'pdf':encode(j['pdf'])}
         if j.get('superseded'):raise HTTPException(409)
+        if op=='retry':
+            if not await flow.again(j):raise HTTPException(409)
+            return {'ok':True}
         actor=str(b.get('actor'))[:80]
         patch={'dirty':True,'updated_by':actor}
         if op in ('recheck','receipt') and j.get('mail') and not j.get('delivered') and j.get('status')!='Delivery failed':
@@ -321,7 +330,7 @@ async def run(flow):
             if dirty:await flow.sync(dirty)
             event=await jobs.find_one({'notify_owner':True})
             if event:
-                await flow.send(flow.reply,'FloGuard | '+event['status'],event['answers']['name']+' • '+event['answers']['email']+'\nPreferred time: '+event.get('booking','')+'\nhttps://crm.floguardfl.com/crm/?lead='+event['lead'],key(event['_id']+event['status']+event.get('booking','')))
+                await flow.send(flow.reply,'FloGuard | '+event['status'],owner_note(event),key(event['_id']+event['status']+event.get('booking','')))
                 await jobs.update_one({'_id':event['_id'],'status':event['status']},{'$unset':{'notify_owner':''}})
             if j:continue
         except Exception as e:log.warning('FIELD_FLOW_WORKER %s',type(e).__name__)
