@@ -10,7 +10,7 @@ from field_inbox import inbound, reminders, poll
 log=logging.getLogger('fieldroutes')
 NO_CACHE={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}
 def summary(j):
-    return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved','sent','tracking','approval_mode','map_source','map_reason'] if k in j},'prices':j.get('prices') if j.get('pdf') else None,'pdf':bool(j.get('pdf')),'retry':Flow.can_retry(j)}
+    return {**{k:j[k] for k in ['_id','date','status','flags','total','visual','opened','delivered','rate_version','booking','accepted','step','superseded','approved','sent','tracking','approval_mode','map_source','map_reason','beside'] if k in j},'prices':j.get('prices') if j.get('pdf') else None,'pdf':bool(j.get('pdf')),'retry':Flow.can_retry(j),'renew':Flow.can_renew(j)}
 
 def owner_note(event):
     # Older leads can lack a name or an email. One gap must not block every later alert.
@@ -140,6 +140,10 @@ def routes(flow):
         if op=='retry':
             if not await flow.again(j):raise HTTPException(409)
             return {'ok':True}
+        if op=='renew':
+            version=await flow.renew(j)
+            if not version:raise HTTPException(409)
+            return {'version':version}
         actor=str(b.get('actor'))[:80]
         patch={'dirty':True,'updated_by':actor}
         if op in ('recheck','receipt') and j.get('mail') and not j.get('delivered') and j.get('status')!='Delivery failed':

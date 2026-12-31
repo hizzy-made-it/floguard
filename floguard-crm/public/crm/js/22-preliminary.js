@@ -35,7 +35,7 @@
    if(!data.versions.length)button(panel,'make','Make an estimate to review');
    for(const v of data.versions){
     const row=add(panel,'div','','padding:12px 0;border-top:1px solid #80808044;margin-top:10px');
-    add(row,'b',v.status);
+    add(row,'b',(v.beside&&!v.sent?'New version, not sent · ':'')+v.status);
     for(const line of priceLines(v))add(row,'div',line,'font-weight:600;margin-top:4px');
     add(row,'div',[v.date,v.rate_version,v.visual,v.opened?'PDF link opened':'',v.booking?'Requested time '+v.booking:''].filter(Boolean).join(' · '),'font-size:12px;opacity:.82;margin:5px 0');
     add(row,'div',[v.approval_mode,v.map_source,v.map_reason,v.tracking,v.delivered?'Receipt recorded':''].filter(Boolean).join(' · '),'font-size:13px;margin:5px 0');
@@ -44,6 +44,7 @@
     if(v.pdf)button(controls,'download','Download PDF',v._id);
     if(v.superseded)continue;
     if(v.retry)button(controls,'retry','Try again',v._id);
+    if(v.renew&&!data.versions.some(x=>x.beside===v._id))button(controls,'renew','Make a new version to review',v._id);
     if(v.sent&&!v.delivered&&v.status!=='Delivery failed'){
       button(controls,'recheck','Check delivery',v._id);
       button(controls,'receipt','Record confirmed receipt',v._id);

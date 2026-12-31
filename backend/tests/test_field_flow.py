@@ -254,6 +254,35 @@ class Prices(unittest.IsolatedAsyncioTestCase):
             await flow.process({**job,'flags':['Check the drawn work and lengths on the map'],'pdf':b'%PDF','step':'deliver'})
         self.assertEqual(flow.send.await_count,sent)
 
+class Renew(unittest.IsolatedAsyncioTestCase):
+ sent={**job,'mail':'m1','sent':1,'status':'Customer replied','stop':True,'step':'done','pdf':b'%PDF'}
+ async def test_only_a_sent_older_estimate_gets_a_new_version(self):
+    for change,want in (({},True),({'layout':LAYOUT},False),({'mail':None},False),({'superseded':True},False),({'status':'Declined'},False)):
+        self.assertEqual(summary({**self.sent,**change})['renew'],want,change)
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock()),None,'','')
+    version=await flow.renew(self.sent)
+    flow.jobs.update_many.assert_not_awaited()
+    where,change=flow.jobs.update_one.await_args.args
+    self.assertNotEqual(version,self.sent['_id'])
+    self.assertEqual((where,set(change)),({'_id':version},{'$setOnInsert'}))
+    new=change['$setOnInsert']
+    self.assertEqual((new['beside'],new['hold'],new['lead'],'stop' in new,'mail' in new),(self.sent['_id'],True,job['lead'],False,False))
+ async def test_the_sent_one_stays_until_the_new_one_is_emailed(self):
+    new={**job,'_id':'new','beside':'old','hold':True,'status':'Review required','pdf':b'%PDF','stop':False}
+    flow=Flow(SimpleNamespace(prelim_jobs=AsyncMock(),flow_blocks=AsyncMock()),None,'','')
+    flow.send=AsyncMock(return_value='m2');flow.jobs.find_one.return_value=None;flow.db.flow_blocks.find_one.return_value=None
+    with patch('field_flow.crm',return_value=doc) as crm:
+        await flow.sync(new)
+        crm.assert_not_called()
+        await flow.process({**new,'step':'render'})
+        self.assertEqual(flow.jobs.update_one.await_args_list[1].args[1]['$set']['step'],'review')
+        flow.jobs.update_one.reset_mock()
+        await flow.process({**new,'step':'deliver','approved':'Test'})
+        flow.jobs.update_one.assert_any_await({'_id':'old'},{'$set':{'superseded':True,'stop':True}})
+        await flow.sync({**new,'approved':'Test'})
+        self.assertEqual(crm.call_args.args,('record',))
+    self.assertIn('It replaces the one we sent you before',flow.send.await_args.args[2])
+
 class Pipeline(unittest.IsolatedAsyncioTestCase):
  async def test_simulation(self):
     db=SimpleNamespace(prelim_jobs=AsyncMock(),flow_blocks=AsyncMock())

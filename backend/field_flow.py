@@ -38,9 +38,11 @@ def letter(j,link):
         cost=f'The fast fix comes to {first}. The full system comes to {full}, and that includes the fast fix. You may only need the first part.'
     else:
         cost=f'The site assessment comes to {first}. If it shows you need the repairs, the full price is {full}, and that includes the assessment.'
+    opening=('Here\u2019s an updated version of your drainage estimate. It replaces the one we sent you before.' if j.get('beside') else
+             'Thanks for telling us about the water at your place. Your estimate is attached, with a plan of what we\u2019d do and why.')
     return (f'Hi {name},' if name else 'Hi,')+f'''
 
-Thanks for telling us about the water at your place. Your estimate is attached, with a plan of what we\u2019d do and why.
+{opening}
 
 {cost}
 
@@ -123,6 +125,10 @@ class Flow:
         changes.update(step=step,retry=0,due=now()+delay,dirty=True)
         await self.jobs.update_one({'_id':j['_id'],'step':j['step']},{'$set':changes})
     async def sync(self,j):
+        if j.get('beside') and not j.get('approved'):
+            # The lead keeps showing the estimate its customer has until this one is approved.
+            await self.jobs.update_one({'_id':j['_id'],'status':j['status']},{'$unset':{'dirty':''}})
+            return
         info={k:j[k] for k in ['status','date','total','flags','delivered','opened','accepted','booking','rate_version','sent','tracking','approval_mode','map_source','map_reason'] if k in j}
         info['version']=j['_id']
         if j.get('pdf') and j.get('prices'):info['prices']=j['prices']
@@ -155,6 +161,20 @@ class Flow:
             {'$set':{'step':'prepare','hold':True,'replan':True,'due':now(),'retry':0,'map_attempt':0,'flags':[],'status':'Queued','dirty':True},
              '$unset':{'response':'','hf_url':'','hf_started':'','notify_owner':''}})
         return bool(result.matched_count)
+
+    @staticmethod
+    def can_renew(j):
+        """A sent estimate in an older design, whose customer hasn't booked, declined or opted out."""
+        return bool(j.get('mail') and not j.get('superseded') and j.get('layout')!=LAYOUT
+                    and j.get('status') not in ('Walkthrough booked','Declined','Opted out'))
+    async def renew(self,j):
+        """Write a new version beside a sent estimate. The sent one and its page stay as they are until the new one is approved and emailed."""
+        if not self.can_renew(j):return None
+        version=key(j['_id']+'|'+LAYOUT)
+        await self.jobs.update_one({'_id':version},{'$setOnInsert':{**{k:j[k] for k in ('lead','answers','keys')},'beside':j['_id'],'hold':True,
+            'due':now(),'created':now(),'date':datetime.now(timezone.utc).date().isoformat(),'step':'prepare','status':'Queued',
+            'rate_version':BOOK['version'],'rate_hash':BOOK['sha256'],'retry':0}},upsert=True)
+        return version
 
     @staticmethod
     def priced(j):
@@ -280,6 +300,8 @@ class Flow:
             if not j.get('approved') and await self.jobs.find_one({'lead':j['lead'],'_id':{'$ne':v},'mail':{'$exists':True},'created':{'$gte':now()-DAY}}):
                 return await self.set(j,'review',status='Review required',flags=['Another estimate was recently sent'])
             mail=await self.send(d['email'],SUBJECT,letter(j,self.link(j)),v,j['pdf'])
+            if j.get('beside'):
+                await self.jobs.update_one({'_id':j['beside']},{'$set':{'superseded':True,'stop':True}})
             return await self.set(j,'track',60,mail=mail,status='Submitted to email provider',tracking='Accepted by Resend',sent=now())
         if step=='track':
             return await self.track(j)

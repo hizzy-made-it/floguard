@@ -157,7 +157,7 @@ export async function handlePreliminary(req,res,b){
    const rows=await restPatch('leads',where+'&updated_at=eq.'+encodeURIComponent(l.updated_at),patch);
    return json(res,rows.length?200:409,{ok:!!rows.length});
   }
-  if(session && ['list','download','pause','approve','booked','decline','receipt','recheck','make','retry'].includes(b.op)){
+  if(session && ['list','download','pause','approve','booked','decline','receipt','recheck','make','retry','renew'].includes(b.op)){
    if(!['list','download','pause'].includes(b.op)){
     const user=(await loadUsers()).users.find(u=>String(u.id)===String(session.sub));
     if(!user || !(isAdminRole(user.role)||adminUsernameSet().has(user.username.toLowerCase()))) return json(res,403,{error:'Admin access required'});
