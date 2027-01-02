@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +16,18 @@ class IndexNowTest(unittest.TestCase):
         urls = indexnow.sitemap_urls((indexnow.PUBLIC / "sitemap.xml").read_text(encoding="utf-8"))
         self.assertIn(indexnow.ORIGIN + "/", urls)
         self.assertIn(indexnow.ORIGIN + "/services/french-drains", urls)
+
+    def test_several_keys_must_each_hold_their_own_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            public = Path(tmp)
+            with self.assertRaises(ValueError):
+                indexnow.key_from(public)
+            for key in ("b" * 32, "a" * 32):
+                (public / f"{key}.txt").write_text(key, encoding="utf-8")
+            self.assertEqual(indexnow.key_from(public), "a" * 32)
+            (public / f"{'b' * 32}.txt").write_text("a" * 32, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                indexnow.key_from(public)
 
     def test_reject_noncanonical_and_duplicate_urls(self):
         def sitemap(*urls):
