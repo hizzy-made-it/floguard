@@ -26,7 +26,6 @@ export const POSTS = [
       { q: "Will a catch basin fix a high water table?", a: "No. It takes water off the surface. Water in the soil needs a drain below it, and often a pump." },
     ],
     content: [
-      { type: "p", text: "You need a French drain when water stays in the soil or comes up from below. If water only runs off the roof or across the lawn and then pools, a cheaper fix often does the job." },
       { type: "h2", text: "Watch the water before you price anything" },
       { type: "p", text: "The next time it rains hard, go outside and look at where the water starts. Then look again two days after the rain stops. Those two looks tell you most of what you need." },
       { type: "h2", text: "If it starts at a downspout" },
