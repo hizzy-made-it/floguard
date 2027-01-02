@@ -18,9 +18,10 @@ PUBLIC = Path(__file__).resolve().parents[2] / "frontend" / "public"
 
 
 def key_from(directory):
-    keys = [p for p in directory.glob("*.txt") if re.fullmatch(r"[a-f0-9]{32}", p.stem)]
-    if len(keys) != 1 or keys[0].read_text(encoding="utf-8").strip() != keys[0].stem:
-        raise ValueError("Expected exactly one correctly named public IndexNow key file")
+    """The site may serve several IndexNow keys (one per tool that submits). Use the first by name."""
+    keys = sorted(p for p in directory.glob("*.txt") if re.fullmatch(r"[a-f0-9]{32}", p.stem))
+    if not keys or any(p.read_text(encoding="utf-8").strip() != p.stem for p in keys):
+        raise ValueError("Expected every public IndexNow key file to hold its own name")
     return keys[0].stem
 
 
