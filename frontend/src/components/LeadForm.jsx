@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ArrowRight, ArrowLeft, Loader2, PhoneCall } from "lucide-react";
 import { submitLead } from "../lib/api";
+import { trackEvent } from "./Analytics";
 import { ISSUE_OPTIONS, PROPERTY_TYPES, SERVICE_AREAS, COMPANY } from "../data/site";
 import { EASE } from "../lib/animations";
 
@@ -54,6 +55,7 @@ export const LeadForm = () => {
     try {
       await submitLead(form);
       setStatus("success");
+      trackEvent("lead_form");
     } catch (err) {
       console.error("submitLead failed", err);
       setStatus("error");

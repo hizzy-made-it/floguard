@@ -13,9 +13,10 @@ export function Analytics() {
   return null;
 }
 
+// lead_assessment and lead_form are sent only after the server has accepted the request.
 export function trackEvent(name) {
   // Never forward arbitrary form data or free text.
-  if (typeof window !== "undefined" && /^(?:quote_start|contact_open|form_start)$/.test(name)) {
+  if (typeof window !== "undefined" && /^(?:quote_start|contact_open|form_start|lead_assessment|lead_form)$/.test(name)) {
     window.dispatchEvent(new CustomEvent("fg-intent", { detail: name }));
   }
 }

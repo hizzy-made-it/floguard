@@ -46,6 +46,10 @@ function initializeFloGuardAnalytics() {
       }
       window.addEventListener('fg-intent', e => {
         if (['quote_start', 'contact_open', 'form_start'].includes(e.detail)) record(e.detail);
+        // A request the server accepted. Only the fixed form name is sent, never an answer.
+        if (['lead_assessment', 'lead_form'].includes(e.detail)) {
+          if (allowed() && active) tag('event', 'generate_lead', { send_to: id, page_location: location.origin + location.pathname, form: e.detail.slice(5) });
+        }
       });
       document.addEventListener('click', e => {
         const a = e.target.closest('a');

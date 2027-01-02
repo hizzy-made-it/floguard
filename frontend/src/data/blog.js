@@ -211,7 +211,7 @@ export const POSTS = [
       { type: "p", text: "The most expensive drain is the one that has to be dug up and redone. Under-sized pipe, missing filter fabric, or the wrong slope will clog and fail within a couple of Florida rainy seasons. A properly designed system is invisible after backfill and protects your foundation for decades." },
       { type: "quote", text: "The right question isn't 'what's the cheapest drain?' — it's 'what will actually keep my home dry through a Florida storm?'" },
       { type: "h2", text: "Get a Real Number — Free On-Site Assessment" },
-      { type: "p", text: "We provide free, on-site drainage assessments across Central Florida. You'll get a clear plan and an honest price — no pressure. Book yours and stop guessing about standing water. We serve [Port Orange](/areas/port-orange), Daytona Beach, Sanford, Orlando, and surrounding areas with the same engineered standards." },
+      { type: "p", text: "We provide free, on-site drainage assessments across Central Florida. You'll get a clear plan and an honest price — no pressure. Book yours and stop guessing about standing water. We serve [Port Orange](/areas/port-orange), [Daytona Beach](/areas/daytona-beach), [Sanford](/areas/sanford), [Orlando](/areas/orlando), and surrounding areas with the same engineered standards." },
       { type: "p", text: "Related reading: See our full [services](/services), what goes into a [professional French drain installation](/services/french-drains), and the [exact process](/process) we follow on every job. Ready to protect your home? [Request your free assessment today](/contact)." }
     ],
   },
@@ -249,8 +249,8 @@ export const POSTS = [
       ] },
       { type: "p", text: "Most flooded yards are a combination of several of these — which is exactly why one-size-fits-all fixes fail." },
       { type: "h2", text: "How the right fix works" },
-      { type: "p", text: "A properly designed system captures water in the soil, moves it along a controlled path through a French drain, and — on flat lots — lifts it with a sump pump to a safe discharge line far from your foundation. Done well, the lawn looks untouched and the water simply disappears." },
-      { type: "p", text: "If your yard turns into a pond after storms, don't wait for the erosion and foundation issues that follow. Request a free assessment and we'll map exactly where your water is coming from." },
+      { type: "p", text: "A properly designed system captures water in the soil, moves it along a controlled path through a [French drain](/services/french-drains), and — on flat lots — lifts it with a [sump pump](/services/sump-pumps) to a safe discharge line far from your foundation. Done well, the lawn looks untouched and the water simply disappears." },
+      { type: "p", text: "If your yard turns into a pond after storms, don't wait for the erosion and foundation issues that follow. [Request a free assessment](/contact) and we'll map exactly where your water is coming from." },
     ],
   },
   {
@@ -298,7 +298,7 @@ export const POSTS = [
       { type: "p", text: "See our [French drain installation](/services/french-drains) and [services page](/services) for details on each system and our [process](/process) for custom design." },
       { type: "quote", text: "French drain + sump pump = capture the water, then move it somewhere safe. Together they solve yard flooding, foundation pressure and crawlspace intrusion at once." },
       { type: "h2", text: "Get the Right Recommendation for Your Property" },
-      { type: "p", text: "Not sure which your home needs? That's exactly what our free site evaluation determines. We walk every property, test soil and water levels, and design the exact combination that will keep your Central Florida home dry. Contact us today for an assessment in Daytona Beach, [Port Orange](/areas/port-orange), Orlando, or surrounding areas." }
+      { type: "p", text: "Not sure which your home needs? That's exactly what our free site evaluation determines. We walk every property, test soil and water levels, and design the exact combination that will keep your Central Florida home dry. Contact us today for an assessment in [Daytona Beach](/areas/daytona-beach), [Port Orange](/areas/port-orange), [Orlando](/areas/orlando), or surrounding areas." }
     ],
   },
   {
@@ -335,8 +335,8 @@ export const POSTS = [
       { type: "h2", text: "Why It Gets Worse Fast in Florida" },
       { type: "p", text: "Saturated soil creates hydrostatic pressure that pushes moisture through concrete. Our rainy season delivers that pressure in intense bursts, so a small issue can accelerate quickly between storms. Sandy soils drain fast but can shift, and high water tables mean water is always looking for a way in." },
       { type: "h2", text: "The Fix: Relieve Pressure with Proper Drainage" },
-      { type: "p", text: "The fix is to relieve that pressure with a properly designed drainage system that keeps water away from the foundation entirely. A combination of French drains for collection and sump pumps for active removal is usually the most effective in our area. If you're seeing any of these signs, get an assessment now — foundation repairs cost far more than prevention. See our [process](/process) for how we diagnose and our [services](/services) for solutions." },
-      { type: "p", text: "Request a free on-site assessment today to protect your Central Florida home." }
+      { type: "p", text: "The fix is to relieve that pressure with a properly designed drainage system that keeps water away from the foundation entirely. A combination of [French drains](/services/french-drains) for collection and [sump pumps](/services/sump-pumps) for active removal is usually the most effective in our area. If you're seeing any of these signs, get an assessment now — foundation repairs cost far more than prevention. See our [process](/process) for how we diagnose and our [services](/services) for solutions." },
+      { type: "p", text: "[Request a free on-site assessment](/contact) today to protect your Central Florida home." }
     ],
   },
   {
@@ -360,7 +360,7 @@ export const POSTS = [
       { q: "What if my yard already floods every summer?", a: "You likely need engineered drainage — French drains, grading, and/or a sump. Book a free FloGuard assessment." }
     ],
     content: [
-      { type: "p", text: "Central Florida's rainy season arrives with afternoon downpours that can drop inches of water in an hour. Proper preparation now prevents flooded yards, foundation damage, and costly repairs later. The best defense combines proactive maintenance with a professionally designed French drain and sump pump system." },
+      { type: "p", text: "Central Florida's rainy season arrives with afternoon downpours that can drop inches of water in an hour. Proper preparation now prevents flooded yards, foundation damage, and costly repairs later. The best defense combines proactive maintenance with a professionally designed [French drain](/services/french-drains) and [sump pump](/services/sump-pumps) system." },
       { type: "h2", text: "Pre-Season Checklist for Central Florida Homes" },
       { type: "table", headers: ["Task", "Why It Matters", "Frequency"], rows: [
         ["Clear gutters and extend downspouts", "Prevents roof water dumping near foundation", "Before May"],
@@ -374,7 +374,7 @@ export const POSTS = [
       { type: "p", text: "The best time to install or upgrade drainage is before the ground is fully saturated. Installing during the dry stretch (typically late winter/early spring) means the system is ready and tested when heavy storms hit — instead of scrambling after your yard has already flooded. Waiting until mid-rainy season often means higher costs and wetter installs." },
       { type: "quote", text: "Every homeowner who calls us mid-storm wishes they'd called before it. Prevention is always cheaper than cleanup." },
       { type: "h2", text: "Long-Term Protection" },
-      { type: "p", text: "If last summer left you with a swamped yard, don't repeat it. Book a free assessment and we'll storm-proof your drainage before the season peaks. See our [services](/services) for full options and [how it works](/process) for the installation steps." }
+      { type: "p", text: "If last summer left you with a swamped yard, don't repeat it. [Book a free assessment](/contact) and we'll storm-proof your drainage before the season peaks. See our [services](/services) for full options and [how it works](/process) for the installation steps." }
     ],
   },
   {
@@ -400,7 +400,7 @@ export const POSTS = [
     content: [
       { type: "p", text: "A wet or musty crawl space is more than a nuisance — moisture under your home invites mold, rots wood framing, and signals water pressing against your foundation. The good news: it's a very solvable problem." },
       { type: "h2", text: "How interior drainage works" },
-      { type: "p", text: "An interior drain is installed along the crawlspace perimeter to intercept water as it enters. That water is routed to a sealed sump basin, where an automatic pump lifts it out through a discharge line to a safe location away from the house." },
+      { type: "p", text: "An interior drain is installed along the crawlspace perimeter to intercept water as it enters. That water is routed to a sealed [sump basin](/services/sump-pumps), where an automatic pump lifts it out through a discharge line to a safe location away from the house." },
       { type: "h2", text: "Signs your crawl space needs it" },
       { type: "ul", items: [
         "Standing water or damp soil under the home",
@@ -409,7 +409,7 @@ export const POSTS = [
         "Higher humidity and cooling bills upstairs",
       ] },
       { type: "p", text: "Pairing interior drainage with a monitored sump pump means the system works automatically — even during the storms when you need it most and can't check on it yourself." },
-      { type: "p", text: "If your crawl space smells damp or floods, we'll assess it for free and design a system that keeps it dry year-round." },
+      { type: "p", text: "If your crawl space smells damp or floods, we'll [assess it for free](/contact) and design a system that keeps it dry year-round." },
     ],
   },
   {
@@ -444,16 +444,16 @@ export const POSTS = [
       { type: "h2", text: "Catch Basins" },
       { type: "p", text: "A catch basin is a grated box set into a low point that collects surface water and channels it into an underground pipe. Perfect for patios, driveways and the spots where water always seems to gather. In sandy Florida soil, proper installation prevents clogging." },
       { type: "h2", text: "Grading & Swales" },
-      { type: "p", text: "Sometimes the real problem is that the ground slopes the wrong way. Re-grading and shaping gentle swales redirect water away from the house and toward a controlled discharge — no digging a full trench required. This is often the first step in any yard drainage project." },
+      { type: "p", text: "Sometimes the real problem is that the ground slopes the wrong way. Re-grading and shaping gentle swales redirect water away from the house and toward a controlled discharge — no digging a full trench required. This is often the first step in any [yard drainage](/services/yard-drainage) project." },
       { type: "h2", text: "The Right Combination for Your Yard" },
       { type: "ul", items: [
         "Catch basins for concentrated surface pooling",
         "Grading and swales to guide sheet runoff",
-        "A French drain where groundwater is the issue",
+        "A [French drain](/services/french-drains) where groundwater is the issue",
         "Downspout tie-ins so roof water joins the system"
       ] },
       { type: "p", text: "A great drainage plan uses the right mix of these tools for your specific yard. That's the difference between a fix that lasts and one that just moves the puddle a few feet. See examples in our [case studies](/case-studies) and learn the full [process](/process)." },
-      { type: "p", text: "Request a free assessment to determine the best combination for your property." }
+      { type: "p", text: "[Request a free assessment](/contact) to determine the best combination for your property." }
     ],
   },
   {
@@ -477,7 +477,7 @@ export const POSTS = [
       { q: "Will the system be visible after install?", a: "Proper installs are underground; landscaping is restored so the yard looks continuous." }
     ],
     content: [
-      { type: "p", text: "When homeowners weigh the cost of a drainage system, they often ask: will this add value to my home? For Florida properties especially, the answer is a strong yes — both in resale price and in avoided damage." },
+      { type: "p", text: "When homeowners weigh the [cost of a drainage system](/blog/french-drain-cost-central-florida-2026), they often ask: will this add value to my home? For Florida properties especially, the answer is a strong yes — both in resale price and in avoided damage." },
       { type: "h2", text: "Why buyers care about drainage" },
       { type: "ul", items: [
         "A dry yard and protected foundation reduce a buyer's biggest fear: water damage",
@@ -488,7 +488,7 @@ export const POSTS = [
       { type: "h2", text: "The cost of doing nothing" },
       { type: "p", text: "Water damage, foundation repair and mold remediation can cost many times more than a drainage system — and they scare off buyers or tank your appraisal. Protecting the home is cheaper than fixing it." },
       { type: "quote", text: "A dry basement, a solid foundation and a lawn that isn't a swamp — that's what turns a showing into an offer." },
-      { type: "p", text: "Investors and homeowners alike trust FloGuard to protect their properties. Whether you're staying or selling, a free assessment tells you exactly where you stand." },
+      { type: "p", text: "Investors and homeowners alike trust FloGuard to protect their properties. Whether you're staying or selling, a [free assessment](/contact) tells you exactly where you stand." },
     ],
   },
 ];
