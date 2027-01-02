@@ -282,7 +282,7 @@ export const CHAT_KNOWLEDGE = [
     ],
     relatedChips: ["Book free assessment", "How does the system work?"],
   })),
-  ...POSTS.slice(0, 8).map((post) => ({
+  ...POSTS.slice(0, 9).map((post) => ({
     id: `blog-${post.slug}`,
     category: "faq",
     title: post.title,

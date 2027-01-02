@@ -8,6 +8,48 @@ export const BLOG_CATEGORIES = ["All", "Cost & Value", "Drainage 101", "Foundati
 
 export const POSTS = [
   {
+    slug: "do-i-need-a-french-drain",
+    title: "Do I need a French drain, or something cheaper?",
+    seoTitle: "Do I Need a French Drain or a Cheaper Fix? | FloGuard",
+    seoDescription:
+      "When a Florida yard needs a French drain, when a cheaper fix will do, what each one costs, and when to buy nothing at all.",
+    excerpt:
+      "You need a French drain when water stays in the soil or comes up from below. If water only runs off the roof or across the lawn and then pools, a cheaper fix often does the job.",
+    category: "Drainage 101",
+    date: "2027-01-01",
+    updated: "2027-01-01",
+    readTime: 3,
+    keyword: "do i need a french drain",
+    image: "/images/yard-dry.webp",
+    faqs: [
+      { q: "Can a yard need more than one fix?", a: "Yes. Many Florida yards have roof water and groundwater at the same time, so a downspout tie-in and a French drain can belong to the same job." },
+      { q: "Will a catch basin fix a high water table?", a: "No. It takes water off the surface. Water in the soil needs a drain below it, and often a pump." },
+    ],
+    content: [
+      { type: "p", text: "You need a French drain when water stays in the soil or comes up from below. If water only runs off the roof or across the lawn and then pools, a cheaper fix often does the job." },
+      { type: "h2", text: "Watch the water before you price anything" },
+      { type: "p", text: "The next time it rains hard, go outside and look at where the water starts. Then look again two days after the rain stops. Those two looks tell you most of what you need." },
+      { type: "h2", text: "If it starts at a downspout" },
+      { type: "p", text: "Roof water dumped at the corner of the house makes a small pond in the same spot every time. Clean the gutters first. Then carry the water away from the house. Extending and tying in a downspout usually runs $300 to $800." },
+      { type: "h2", text: "If it runs across the lawn" },
+      { type: "p", text: "When the ground slopes toward the house or has no slope at all, rain sheets across it and stops at the low side. Regrading and a shallow swale can steer it somewhere better. That usually runs $1,500 to $5,000." },
+      { type: "h2", text: "If it pools in one hard spot" },
+      { type: "p", text: "A patio, a driveway edge or one low corner often needs a catch basin: a grated box that takes surface water into a pipe. Those run $800 to $2,500 each." },
+      { type: "h2", text: "If the ground is still soggy two days later" },
+      { type: "p", text: "Now you may be looking at groundwater. Grass that squishes long after the rain, water along the slab, or a damp crawl space all point that way. Surface fixes won’t reach it. This is the job a [French drain](/services/french-drains) is built for, and near the coast it often needs a sump pump too, because the water table can sit higher than the pipe. A complete system usually runs $4,500 to $12,000." },
+      { type: "h2", text: "When to buy nothing" },
+      { type: "ul", items: [
+        "The water is gone within a day, and nothing is getting wet that shouldn’t.",
+        "It happened once, in a storm that flooded the whole street.",
+        "The wet spot shows up in dry weather. Check the sprinklers and the water line first.",
+        "There’s nowhere legal to send the water yet. Settle that before anyone digs. Start with [our guide to Volusia County drainage permits](/blog/volusia-county-drainage-permits).",
+      ] },
+      { type: "h2", text: "Not sure which one you have?" },
+      { type: "p", text: "Take a photo during the rain and another two days later. Send both with our [free assessment](/contact), and we’ll tell you which fix fits, even when it’s the cheap one." },
+      { type: "p", text: "Related: [French drains](/services/french-drains), [yard drainage](/services/yard-drainage) and [what a system costs](/blog/french-drain-cost-central-florida-2026)." },
+    ],
+  },
+  {
     slug: "volusia-county-drainage-permits",
     title: "Do You Need a Permit for a French Drain in Volusia County? What the Code Actually Says",
     seoTitle: "French Drain Permits in Volusia County, FL | FloGuard",
