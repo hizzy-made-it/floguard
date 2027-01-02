@@ -127,7 +127,8 @@ export const AssessmentQuiz = () => {
       setStatus("success");
       try {
         const { trackEvent } = await import("../components/Analytics");
-        trackEvent("lead_assessment");
+        // The server discards a submission that fills the hidden field, so it isn't a lead.
+        if (!(contact.website || "").trim()) trackEvent("lead_assessment");
       } catch {
         /* ignore */
       }
