@@ -55,7 +55,7 @@ export const LeadForm = () => {
     try {
       await submitLead(form);
       setStatus("success");
-      if (!(form.website || "").trim()) trackEvent("lead_form");
+      trackEvent("lead_form");
     } catch (err) {
       console.error("submitLead failed", err);
       setStatus("error");
