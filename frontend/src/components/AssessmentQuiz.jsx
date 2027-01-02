@@ -127,7 +127,7 @@ export const AssessmentQuiz = () => {
       setStatus("success");
       try {
         const { trackEvent } = await import("../components/Analytics");
-        trackEvent("quiz_complete", { source: handoffSource.current || "landing" });
+        trackEvent("lead_assessment");
       } catch {
         /* ignore */
       }
